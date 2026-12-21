@@ -1,0 +1,8 @@
+script_template: inno_setup.iss
+app_id: 9DE2BCCB-F35E-483A-A47F-41DF342C2C8F
+app_name: FlClash
+publisher: Own-Tokyo
+publisher_url: https://github.com/Own-Tokyo/Tokyo-Vpn-FlClash
+display_name: Tokyo Vpn
+executable_name: FlClash.exe
+setup_icon_file: windows\runner\resources\app_icon.ico

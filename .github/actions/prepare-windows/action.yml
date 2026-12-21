@@ -1,0 +1,48 @@
+name: Prepare the Windows build
+description: Flutter, Go, NASM, Inno Setup, the CA bundle and the Dart packages. Run actions/checkout before it.
+
+runs:
+  using: composite
+  steps:
+    - name: Enable git long paths
+      shell: bash
+      run: git config --global core.longpaths true
+
+    - name: Fetch CA certificates
+      shell: bash
+      run: |
+        bundle=concord/assets/ca-certificates.crt
+        curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+        echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+
+    # BoringSSL's x86_64 assembly needs NASM.
+    - name: Install NASM
+      shell: bash
+      run: |
+        choco install nasm --no-progress -y > /dev/null
+        echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+        echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+    - name: Inno Setup (the installer builder)
+      shell: pwsh
+      run: |
+        if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup --no-progress -y }
+
+    # The upstream project builds Windows with the master channel at the pinned tag: stable has no
+    # Windows archive that the action can open, since Git for Windows stopped shipping unzip.
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: master
+        flutter-version: 3.50.3
+        cache: true
+
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.27.3'   # must match the toolchain line in concord/crates/tsnet/go/go.mod
+        cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+    - name: Dart packages
+      shell: bash
+      run: |
+        flutter --version
+        flutter pub get

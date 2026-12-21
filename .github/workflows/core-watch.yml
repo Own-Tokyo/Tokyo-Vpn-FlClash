@@ -1,0 +1,24 @@
+name: Core watch (weekly)
+
+# The core (concord) and the UI package (prism_ui) are copied into this repository at the commits
+# listed in tools/cores.txt. Once a week this checks whether their upstream has moved and opens an
+# issue. It changes no code: a newer core can need changes in the app, so updating stays a manual,
+# tested step (copy the new sources in, run "Android test APK (no key)", then update tools/cores.txt).
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/core_watch.sh

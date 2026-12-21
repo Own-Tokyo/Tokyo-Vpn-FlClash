@@ -1,0 +1,48 @@
+name: Prepare the Android build
+description: Flutter, NDK, Java, Go, Gradle, the CA bundle and the Dart packages. Run actions/checkout before it.
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch CA certificates
+      shell: bash
+      run: |
+        bundle=concord/assets/ca-certificates.crt
+        curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/cacert-2026-09-25.pem"
+        echo "a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  $bundle" | sha256sum -c -
+
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.50.3   # the version the upstream project pins for release builds
+        cache: true
+
+    - name: Setup NDK
+      id: ndk
+      uses: nttld/setup-ndk@v1
+      with:
+        ndk-version: r28c
+        add-to-path: true
+        link-to-sdk: true
+
+    - name: Export the NDK path
+      shell: bash
+      run: echo "ANDROID_NDK_HOME=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.27.3'   # must match the toolchain line in concord/crates/tsnet/go/go.mod
+        cache-dependency-path: concord/crates/tsnet/go/go.sum
+
+    - uses: gradle/actions/setup-gradle@v6
+
+    - name: Dart packages
+      shell: bash
+      run: |
+        flutter --version
+        flutter pub get
