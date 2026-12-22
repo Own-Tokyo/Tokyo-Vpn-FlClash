@@ -5,7 +5,6 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use concord_common::CoreError;
-use concord_common::addr::unmap_socket;
 use concord_common::quota::{OwnedQuotaGuard, Quota};
 use concord_common::sync::lock;
 use concord_common::{Address, InboundKind, PacketBuf, Tasks, UdpFlow, UdpPayload, UdpReply};
@@ -15,7 +14,7 @@ use tokio::task::coop::consume_budget;
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::next_backoff;
-use crate::ctx::Slot;
+use crate::ctx::{Slot, unmap_addr};
 use crate::transparent::Transparent;
 
 const DRAIN_BATCH: usize = 64;
@@ -193,7 +192,7 @@ impl UdpReply for Reply {
         from: &Address,
     ) -> Poll<io::Result<()>> {
         let from_addr = match from {
-            Address::Socket(addr) => unmap_socket(*addr),
+            Address::Socket(addr) => unmap_addr(*addr),
             Address::Domain(..) => self.dst,
         };
         let mut state = lock(&self.state);
@@ -299,7 +298,7 @@ pub(crate) async fn run(
             match table.transparent.recv_udp(&socket, packet.spare_mut()) {
                 Ok(datagram) => {
                     packet.advance(datagram.len);
-                    let key = (unmap_socket(datagram.dst), unmap_socket(datagram.src));
+                    let key = (unmap_addr(datagram.dst), unmap_addr(datagram.src));
                     table.deliver(local, key, packet, datagram.dscp);
                     delay = Duration::ZERO;
                 }
@@ -333,7 +332,7 @@ mod tests {
     use tokio::time::Instant;
 
     use super::*;
-    use crate::ctx::{Auth, ListenCtx, Live, Snapshot};
+    use crate::ctx::{Auth, ListenCtx, Live, Shared, Snapshot};
     use crate::listener::Service;
     use crate::socks_udp::AssocGate;
     use crate::spec::{ListenSpec, Policy};
@@ -423,34 +422,32 @@ mod tests {
         let handler = Arc::new(RecordingHandler {
             delivered: Mutex::new(Vec::new()),
         });
-        let policy = Arc::new(Policy::from_spec(&ListenSpec::default()));
-        let snapshot = Arc::new(Snapshot {
+        let shared = Arc::new(Shared::new(Policy::from_spec(&ListenSpec::default())));
+        shared.publish(Arc::new(Snapshot {
             handler: handler.clone(),
-            policy: policy.clone(),
+            policy: Arc::new(Policy::from_spec(&ListenSpec::default())),
             tls: None,
-        });
+        }));
         let ctx = Arc::new(ListenCtx {
-            snapshot: snapshot.clone(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("tproxy"),
             special: None,
         });
-        let slot = Arc::new(Slot::new(
-            Arc::new(Live {
-                tcp: ctx.clone(),
-                udp: ctx,
-                auth: Auth::Open,
-                service: Arc::new(Service::TProxy { udp: true }),
-                mark: 0,
-                assoc_gate: AssocGate::default(),
-                cx: Arc::new(concord_common::serve::InboundCx {
-                    name: Arc::from("tproxy"),
-                    special: None,
-                    handler: handler.clone(),
-                    tasks: tasks.clone(),
-                }),
+        let slot = Arc::new(Slot::new(Arc::new(Live {
+            tcp: ctx.clone(),
+            udp: ctx,
+            auth: Auth::Open,
+            service: Arc::new(Service::TProxy { udp: true }),
+            mark: 0,
+            assoc_gate: AssocGate::default(),
+            cx: Arc::new(concord_common::serve::InboundCx {
+                name: Arc::from("tproxy"),
+                special: None,
+                handler: handler.clone(),
+                tasks: tasks.clone(),
             }),
-            tokio_util::sync::CancellationToken::new(),
-        ));
+        })));
         let transparent = Arc::new(CountingTransparent {
             bound: AtomicUsize::new(0),
             fail_bind: AtomicBool::new(false),

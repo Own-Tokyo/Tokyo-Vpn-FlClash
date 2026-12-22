@@ -318,9 +318,7 @@ async fn split_direct_write_blocks_on_outbound_backpressure_without_buffering_ah
         while conn.accept().await.is_some() {}
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let driver = tokio::spawn(conn);
     let (response, send) = sender
         .ready()
@@ -462,7 +460,7 @@ async fn split_direct_write_frame_integrity_with_partial_writes_interleaved_cont
         let _ = server_done_tx.send(results);
     });
 
-    let mut builder = client_builder_within(None);
+    let mut builder = client_builder();
     builder.initial_window_size(32_768);
     let (sender, mut conn) = handshake_split(&builder, client_io).await.unwrap();
     let mut client_ping = conn.ping_pong().unwrap();
@@ -636,9 +634,7 @@ async fn split_direct_write_mid_frame_drop_abandons_and_completes_wire_frame_for
         while conn.accept().await.is_some() {}
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let driver = tokio::spawn(conn);
 
     let req1 = http::Request::builder()
@@ -712,9 +708,7 @@ async fn split_direct_write_flush_returns_once_its_own_frame_is_out() {
             held.push((request, send.unwrap()));
         }
     });
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let mut conn = Box::pin(conn);
     let open = async {
         let mut open = Vec::new();
@@ -780,9 +774,7 @@ async fn split_direct_write_dropped_while_its_flush_waits_leaves_the_connection_
         }
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let driver = tokio::spawn(conn);
 
     let request = || http::Request::builder().body(()).unwrap();
@@ -848,9 +840,7 @@ async fn split_direct_write_io_error_closes_connection_and_wakes_all_streams() {
         }
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let driver = tokio::spawn(conn);
 
     let (r1, s1) = sender
@@ -947,9 +937,7 @@ async fn split_direct_write_fifo_fairness_under_concurrent_bulk_and_rr() {
         }
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), client_io)
-        .await
-        .unwrap();
+    let (sender, conn) = handshake_split(&client_builder(), client_io).await.unwrap();
     let driver = tokio::spawn(conn);
 
     let req_bulk = http::Request::builder()
@@ -1113,7 +1101,7 @@ async fn split_connection_drop_closes_write_half_while_handles_live() {
 
     let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
     let tasks = concord_common::Tasks::current(Default::default(), Default::default());
-    let (sender, activity) = checked_handshake(&client_builder_within(None), Box::new(tcp), &tasks)
+    let (sender, activity) = checked_handshake(&client_builder(), Box::new(tcp), &tasks)
         .await
         .unwrap();
     let (resp, send) = sender
@@ -1151,7 +1139,7 @@ async fn split_connection_drop_wakes_active_flush_and_queued_writers() {
     });
 
     let tasks = concord_common::Tasks::current(Default::default(), Default::default());
-    let (sender, activity) = checked_handshake(&client_builder_within(None), client_io, &tasks)
+    let (sender, activity) = checked_handshake(&client_builder(), client_io, &tasks)
         .await
         .unwrap();
     let (r1, s1) = sender
@@ -1218,10 +1206,9 @@ async fn split_connection_drop_wakes_flow_control_window_waiter() {
     });
 
     let tasks = concord_common::Tasks::current(Default::default(), Default::default());
-    let (sender, activity) =
-        checked_handshake(&client_builder_within(None), Box::new(client_io), &tasks)
-            .await
-            .unwrap();
+    let (sender, activity) = checked_handshake(&client_builder(), Box::new(client_io), &tasks)
+        .await
+        .unwrap();
     let (resp, send) = sender
         .clone()
         .ready()
@@ -1283,7 +1270,7 @@ async fn split_connection_sends_ack_and_goaway_on_settings_window_overflow() {
         seen
     });
 
-    let (sender, conn) = handshake_split(&client_builder_within(None), Box::new(near))
+    let (sender, conn) = handshake_split(&client_builder(), Box::new(near))
         .await
         .unwrap();
     let driver = tokio::spawn(conn);

@@ -150,7 +150,6 @@ impl ShadowQuic {
                 streams: Some(SERVER_STREAMS),
                 mtu_discovery: self.mtu_discovery,
                 congestion: Some(congestion),
-                limit: None,
             }
             .build(),
         );

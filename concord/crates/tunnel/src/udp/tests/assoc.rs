@@ -164,8 +164,7 @@ struct Rig {
 fn rig(dial_paused: bool) -> Rig {
     let probe = Arc::new(Probe::default());
     let table = ConnTable::new(Arc::new(ProbeSink(probe.clone())), crate::test_tasks());
-    let tunnel =
-        Tunnel::with_udp_flows(table, LoopbackGuard::new(false), crate::test_tasks(), None);
+    let tunnel = Tunnel::new(table, LoopbackGuard::new(false), crate::test_tasks());
     let inner = tunnel.inner().clone();
     let wire = Arc::new(ProbeWire(probe.clone()));
     let gate = GateOutbound::arc(dial_paused, [wire.clone() as Arc<dyn PacketSession>]);
@@ -482,7 +481,7 @@ async fn a_full_table_drops_its_least_recently_active_flow_for_an_association_s_
             dst: target(),
         };
         for n in 0..MAX_FLOWS {
-            let flow = Flow::new(0, SniffState::Idle, UDP_IDLE);
+            let flow = Flow::new(0, SniffState::Idle);
             let _ = rig.inner.nat.get_or_create_flow(id_of(n), || flow.clone());
             let active = if n == 1 { second } else { others };
             flow.last_active.store(active, Ordering::Relaxed);
@@ -693,7 +692,7 @@ fn two_inserts_at_once_take_only_the_one_flow_over_the_cap() {
         dst: target(),
     };
     let insert = |n: usize| {
-        let _ = nat.get_or_create_flow(id_of(n), || Flow::new(0, SniffState::Idle, UDP_IDLE));
+        let _ = nat.get_or_create_flow(id_of(n), || Flow::new(0, SniffState::Idle));
     };
     for n in 0..MAX_FLOWS - 1 {
         insert(n);

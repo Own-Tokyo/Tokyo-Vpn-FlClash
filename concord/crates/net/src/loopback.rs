@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use concord_common::addr::{unmap, unmap_socket};
+use concord_common::addr::unmap;
 use concord_common::{BoxRead, BoxStream, BoxWrite, CoreError, OwnedTcp, Stream};
 use dashmap::{DashMap, DashSet};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -41,8 +41,8 @@ impl LoopbackGuard {
         if !self.enabled {
             return Ok(());
         }
-        let src = unmap_socket(src);
-        let arrived_at = arrived_at.map(unmap_socket);
+        let src = unmapped(src);
+        let arrived_at = arrived_at.map(unmapped);
         let own = self.tcp.get(&src).is_some_and(|peers| {
             peers
                 .iter()
@@ -73,12 +73,7 @@ impl LoopbackGuard {
         let key = stream
             .local_addr()
             .ok()
-            .map(|local| {
-                (
-                    unmap_socket(local),
-                    stream.peer_addr().ok().map(unmap_socket),
-                )
-            })
+            .map(|local| (unmapped(local), stream.peer_addr().ok().map(unmapped)))
             .filter(|_| self.enabled);
         if let Some((local, peer)) = key {
             self.tcp.entry(local).or_default().push(peer);
@@ -106,6 +101,10 @@ impl LoopbackGuard {
             registered: port.map(|port| (Arc::clone(self), port)),
         }
     }
+}
+
+fn unmapped(addr: SocketAddr) -> SocketAddr {
+    SocketAddr::new(unmap(addr.ip()), addr.port())
 }
 
 /// A DIRECT TCP socket whose local address leaves the table when it is dropped.

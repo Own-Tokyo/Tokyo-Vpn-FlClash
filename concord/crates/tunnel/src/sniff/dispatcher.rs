@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
 
-use concord_common::addr::unmap;
 use concord_common::sync::lock;
 use concord_common::{DnsMode, Host};
 use tokio::io::{AsyncRead, ReadBuf};
@@ -146,6 +145,13 @@ pub(super) struct Policy {
     skip_dst: Vec<Arc<dyn IpMatch>>,
     force_dns_mapping: bool,
     parse_pure_ip: bool,
+}
+
+fn unmap(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        IpAddr::V4(_) => ip,
+    }
 }
 
 impl Policy {

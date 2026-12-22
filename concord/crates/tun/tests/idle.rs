@@ -31,10 +31,7 @@ async fn ten_thousand_idle_flows() {
     let (sink, mut tcp_rx, _udp_rx) = channel_sink();
     let stop = CancellationToken::new();
     let options = StackOptions {
-        limits: concord_tun::StackLimits {
-            tcp_flows: std::num::NonZeroUsize::new(FLOWS + 10),
-            ..Default::default()
-        },
+        max_tcp_flows: FLOWS + 10,
         ..StackOptions::new(concord_common::Tasks::current(
             Default::default(),
             Default::default(),

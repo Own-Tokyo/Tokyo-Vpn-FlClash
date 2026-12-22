@@ -89,11 +89,15 @@ impl Engine {
             ss_plugins: config.ss_plugins,
             congestion_controllers: Congestion::NAMES.to_vec(),
             features: Features {
-                mitm: self.shared.host.mitm,
+                mitm: true,
                 ech: config.ech,
                 system_stack: false,
             },
         }
+    }
+
+    pub fn clock_offset_nanos(&self) -> i64 {
+        self.shared.clock.nanos()
     }
 
     pub async fn general(&self) -> Option<GeneralView> {

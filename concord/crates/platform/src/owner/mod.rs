@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 mod darwin;
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(windows, test))]
 #[cfg_attr(
@@ -18,7 +18,7 @@ use concord_common::{Network, ProcessInfo};
 
 /// Whether an owner comes with the uid of its socket; mihomo refuses UID rules elsewhere
 /// (`rules/common/uid.go::NewUid`).
-pub const READS_UID: bool = cfg!(any(linux_host, target_os = "android"));
+pub const READS_UID: bool = cfg!(any(target_os = "linux", target_os = "android"));
 
 #[derive(Clone, Copy)]
 enum Bound {
@@ -58,11 +58,11 @@ pub(super) fn next_table_size(prev: u32, needed: u32) -> Option<u32> {
 pub fn find_owner_blocking(network: Network, src: SocketAddr) -> Option<ProcessInfo> {
     #[cfg(target_os = "macos")]
     return darwin::find(network, src);
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     return linux::find(network, src);
     #[cfg(windows)]
     return windows::find(network, src);
-    #[cfg(not(any(target_os = "macos", linux_host, windows)))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = (network, src);
         None

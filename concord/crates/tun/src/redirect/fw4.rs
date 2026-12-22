@@ -2,13 +2,13 @@
 //! does (`redirect_nftables_rules_openwrt.go`), the device is accepted in fw4's own chains through
 //! a file fw4 includes into its table.
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 use std::io;
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 use concord_platform::Firewall;
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 use super::netfilter::Netfilter;
 
 const RULES: &str = "/etc/nftables.d/0-concord-auto-redirect.nft";
@@ -42,16 +42,16 @@ fn rules_for(device: &str) -> Option<String> {
     ))
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 async fn reload() -> io::Result<()> {
     Firewall::ReloadFw4.run().await.map(drop)
 }
 
 /// The include file an installation wrote.
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 pub(crate) struct Installed(());
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 impl Installed {
     pub(crate) async fn remove(self) -> io::Result<()> {
         sweep().await
@@ -59,7 +59,7 @@ impl Installed {
 }
 
 /// `None` on a host that does not run fw4, where nothing is written.
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 pub(crate) async fn install(netfilter: &Netfilter, device: &str) -> io::Result<Option<Installed>> {
     if !Firewall::ReloadFw4.installed() || !netfilter.has_table(TABLE)? {
         return Ok(None);
@@ -80,8 +80,8 @@ pub(crate) async fn install(netfilter: &Netfilter, device: &str) -> io::Result<O
     Ok(Some(installed))
 }
 
-/// Removes the include file a run that was killed left.
-#[cfg(linux_host)]
+/// Removes the include file, which only the holder of the namespace's lease may do.
+#[cfg(target_os = "linux")]
 pub(crate) async fn sweep() -> io::Result<()> {
     match std::fs::remove_file(RULES) {
         Ok(()) => {}

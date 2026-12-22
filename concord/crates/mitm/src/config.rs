@@ -422,8 +422,7 @@ impl PreparedCandidate {
         inline_files: &std::collections::HashMap<String, Vec<u8>>,
     ) -> Self {
         let resolved = crate::limits::resolve_limits(def.limits);
-        let pins = crate::rules::Pins::default();
-        let prepared = PreparedResources::read(&def, &env.resources, inline_files, &pins);
+        let prepared = PreparedResources::read(&def, &env.resources, inline_files);
         Self::prepare_with_resolved(def, resolved, env, &prepared)
     }
 
@@ -909,11 +908,7 @@ mod tests {
         let candidate = PreparedCandidate::prepare(def.clone(), &env, &empty);
         let applied = candidate.compiled.applied;
         let matches = |d: &MitmDef| {
-            applied.compiles_from(
-                d,
-                &env,
-                &PreparedResources::read(d, &env.resources, &empty, &Default::default()),
-            )
+            applied.compiles_from(d, &env, &PreparedResources::read(d, &env.resources, &empty))
         };
         let errors = applied.errors(true);
         assert_eq!(errors.len(), 2, "{errors:?}");
@@ -964,19 +959,16 @@ mod tests {
 
         let mut reordered = (*applied.resources).clone();
         reordered.files.reverse();
-        assert!(reordered.still_matches(
-            &env,
-            &PreparedResources::read(&def, &env.resources, &empty, &Default::default())
-        ));
+        assert!(
+            reordered.still_matches(&env, &PreparedResources::read(&def, &env.resources, &empty))
+        );
         std::fs::write(res_dir.join("small.txt"), b"mutated").unwrap();
-        assert!(!reordered.still_matches(
-            &env,
-            &PreparedResources::read(&def, &env.resources, &empty, &Default::default())
-        ));
+        assert!(
+            !reordered.still_matches(&env, &PreparedResources::read(&def, &env.resources, &empty))
+        );
         std::fs::write(res_dir.join("small.txt"), small).unwrap();
-        assert!(reordered.still_matches(
-            &env,
-            &PreparedResources::read(&def, &env.resources, &empty, &Default::default())
-        ));
+        assert!(
+            reordered.still_matches(&env, &PreparedResources::read(&def, &env.resources, &empty))
+        );
     }
 }

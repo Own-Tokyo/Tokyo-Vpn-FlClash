@@ -20,7 +20,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::time::{Instant, timeout_at};
 
 use crate::ctx::{Client, HANDSHAKE_TIMEOUT, ListenCtx, Peer, dst_address};
-use crate::spec::{Asks, Authenticated};
+use crate::spec::{AuthMode, Authenticated, CredentialPolicy};
 use body::MessageFraming;
 use forward::Upstreams;
 use head::{Headers, RequestHead, read_request_head};
@@ -151,7 +151,7 @@ enum Credential {
 }
 
 impl Credential {
-    fn read(headers: &Headers, creds: impl Asks) -> Self {
+    fn read(headers: &Headers, creds: CredentialPolicy<'_>) -> Self {
         let Some(value) = headers.get("Proxy-Authorization") else {
             return Self::Missing;
         };
@@ -180,10 +180,10 @@ pub(super) enum ConnAuth {
 }
 
 impl ConnAuth {
-    fn initial(creds: impl Asks) -> Self {
-        match creds.requires() {
-            false => Self::Open(Client::default()),
-            true => Self::Pending,
+    fn initial(creds: CredentialPolicy<'_>) -> Self {
+        match creds.mode() {
+            AuthMode::Open => Self::Open(Client::default()),
+            AuthMode::Required(_) => Self::Pending,
         }
     }
 
@@ -194,7 +194,11 @@ impl ConnAuth {
         }
     }
 
-    fn authenticate(&mut self, headers: &Headers, creds: impl Asks) -> Result<bool, u16> {
+    fn authenticate(
+        &mut self,
+        headers: &Headers,
+        creds: CredentialPolicy<'_>,
+    ) -> Result<bool, u16> {
         let next = match (Credential::read(headers, creds), &*self) {
             (
                 Credential::Accepted(auth @ (Authenticated::Host | Authenticated::VerifiedUser(_))),
@@ -305,7 +309,7 @@ pub(crate) async fn serve<S: Stream>(
     ctx: Arc<ListenCtx>,
     stream: S,
     peer: Peer,
-    creds: impl Asks,
+    creds: CredentialPolicy<'_>,
     permit: OwnedQuotaGuard,
     handshake_quota: Arc<Quota>,
 ) {
@@ -320,7 +324,7 @@ async fn serve_session<S: Stream>(
     ctx: Arc<ListenCtx>,
     stream: S,
     peer: Peer,
-    creds: impl Asks,
+    creds: CredentialPolicy<'_>,
     permit: OwnedQuotaGuard,
     handshake_quota: Arc<Quota>,
     upstreams: &Upstreams,
@@ -435,7 +439,6 @@ async fn connect<S: Stream>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::CredentialPolicy;
 
     fn headers(pairs: &[(&str, &str)]) -> Headers {
         let mut headers = Headers::default();
@@ -656,14 +659,17 @@ mod tests {
             ..Default::default()
         });
         let loopback = std::net::Ipv4Addr::LOCALHOST.into();
-        let policy = Arc::new(crate::spec::Policy::from_spec(&crate::ListenSpec::default()));
-        let snapshot = Arc::new(crate::ctx::Snapshot {
+        let shared = Arc::new(crate::ctx::Shared::new(crate::spec::Policy::from_spec(
+            &crate::ListenSpec::default(),
+        )));
+        shared.publish(Arc::new(crate::ctx::Snapshot {
             handler: Arc::new(EchoOnce),
-            policy: policy.clone(),
+            policy: Arc::new(crate::spec::Policy::from_spec(&crate::ListenSpec::default())),
             tls: None,
-        });
+        }));
         let ctx = Arc::new(ListenCtx {
-            snapshot: snapshot.clone(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("http"),
             special: None,
         });
@@ -713,16 +719,19 @@ mod tests {
         use std::net::SocketAddr;
         use tokio::io::AsyncReadExt;
 
-        let policy = Arc::new(crate::spec::Policy::from_spec(
+        let shared = Arc::new(crate::ctx::Shared::new(crate::spec::Policy::from_spec(
             &crate::spec::ListenSpec::default(),
-        ));
-        let snapshot = Arc::new(crate::ctx::Snapshot {
+        )));
+        shared.publish(Arc::new(crate::ctx::Snapshot {
             handler: Arc::new(EchoOnce),
-            policy: policy.clone(),
+            policy: Arc::new(crate::spec::Policy::from_spec(
+                &crate::spec::ListenSpec::default(),
+            )),
             tls: None,
-        });
+        }));
         let ctx = Arc::new(ListenCtx {
-            snapshot: snapshot.clone(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("http"),
             special: None,
         });
@@ -881,13 +890,17 @@ mod tests {
             ..Default::default()
         };
         let policy = Arc::new(crate::spec::Policy::from_spec(&spec));
-        let snapshot = Arc::new(crate::ctx::Snapshot {
+        let shared = Arc::new(crate::ctx::Shared::new(crate::spec::Policy::from_spec(
+            &spec,
+        )));
+        shared.publish(Arc::new(crate::ctx::Snapshot {
             handler: Arc::new(OkOnce),
             policy: policy.clone(),
             tls: None,
-        });
+        }));
         let ctx = Arc::new(ListenCtx {
-            snapshot: snapshot.clone(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("http"),
             special: None,
         });
@@ -999,14 +1012,17 @@ mod tests {
         }
 
         let default_spec = crate::ListenSpec::default();
-        let policy = Arc::new(crate::spec::Policy::from_spec(&default_spec));
-        let snapshot = Arc::new(crate::ctx::Snapshot {
+        let shared = Arc::new(crate::ctx::Shared::new(crate::spec::Policy::from_spec(
+            &default_spec,
+        )));
+        shared.publish(Arc::new(crate::ctx::Snapshot {
             handler: Arc::new(EchoOnce),
-            policy: policy.clone(),
+            policy: Arc::new(crate::spec::Policy::from_spec(&default_spec)),
             tls: None,
-        });
+        }));
         let ctx = Arc::new(ListenCtx {
-            snapshot: snapshot.clone(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("http"),
             special: None,
         });
@@ -1106,8 +1122,12 @@ mod tests {
         // 2. When the next request head is ALREADY buffered in rbuf, crossing the 15 s deadline
         //    must reject it immediately instead of parsing or issuing another 407.
         tokio::time::pause();
+        let shared = Arc::new(crate::ctx::Shared::new(crate::spec::Policy::from_spec(
+            &spec,
+        )));
         let ctx = Arc::new(ListenCtx {
-            snapshot: crate::ctx::Snapshot::unset(),
+            shared: shared.clone(),
+            snapshot: shared.load(),
             name: Arc::from("http"),
             special: None,
         });

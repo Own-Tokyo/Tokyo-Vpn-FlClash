@@ -83,8 +83,6 @@ pub(crate) struct Before {
 
 impl Before {
     pub fn now(inner: &Inner, outbounds: &Outbounds) -> Self {
-        #[cfg(test)]
-        tests::BEFORE_READS.with(|reads| reads.set(reads.get() + 1));
         Before {
             epoch: outbounds.network_epoch(),
             proxied: inner.table.total(true).1,
@@ -316,7 +314,7 @@ pub(crate) async fn dial(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     mod attached;
 
     use super::*;
@@ -329,10 +327,6 @@ pub(crate) mod tests {
     use concord_net::LoopbackGuard;
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
     use tokio::sync::{mpsc, oneshot};
-
-    thread_local! {
-        pub(crate) static BEFORE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
 
     type PendingDial = oneshot::Sender<io::Result<DuplexStream>>;
 
@@ -396,8 +390,7 @@ pub(crate) mod tests {
         options: &str,
     ) -> (Tunnel, Arc<Runtime>) {
         let table = ConnTable::new(Arc::new(NullSink), crate::test_tasks());
-        let tunnel =
-            Tunnel::with_udp_flows(table, LoopbackGuard::new(false), crate::test_tasks(), None);
+        let tunnel = Tunnel::new(table, LoopbackGuard::new(false), crate::test_tasks());
         let profile = concord_config::load_str(
             &format!(
                 "proxy-groups:
@@ -469,7 +462,7 @@ rules: ['DOMAIN,nested.org,outer', 'MATCH,s']"
                 let (mut client, stream) = tokio::io::duplex(64);
                 client.write_u8(TLS_RECORD).await.unwrap();
                 client.shutdown().await.unwrap();
-                crate::tcp::handle(inner, meta, Box::new(stream), None, None).await;
+                crate::tcp::handle(inner, meta, Box::new(stream), None).await;
                 assert_eq!(client.read_u8().await.unwrap(), 1);
             })
         };

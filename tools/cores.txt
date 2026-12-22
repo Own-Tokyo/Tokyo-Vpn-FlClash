@@ -1,6 +1,6 @@
 # Upstream sources copied into this repository. One line per source:
 #   <name> <repository> <commit copied>
 # Used by .github/workflows/core-watch.yml, which tells you when upstream has moved.
-concord concord-net/concord 597a1daa411e65fbe7f4f1d2610ea8c276a20956
-prism_ui chen08209/prism_ui 821e7a1edae81653379a2bf4d8b9660328db748b
+concord concord-net/concord 08d5aa526c2826c1912b568f7b355cf3b318fb0e
+prism_ui chen08209/prism_ui 56c7cded544e94a50071433107fa3757db9b00b3
 FlClash concord-net/FlClash 75e06da

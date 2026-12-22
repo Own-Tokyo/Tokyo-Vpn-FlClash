@@ -25,7 +25,7 @@ macro_rules! queued_device {
             };
             let budget = ready!(tokio::task::coop::poll_proceed(cx));
             let result = ready.write_now(|| {
-                #[cfg(linux_host)]
+                #[cfg(target_os = "linux")]
                 if self.offload.vnet {
                     let header = crate::vnet::header_for(packet, 0);
                     let parts = [IoSlice::new(&header), IoSlice::new(packet)];

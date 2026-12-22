@@ -118,7 +118,6 @@ async fn adding_a_module_and_replacing_it_many_times_keeps_its_memory_bounded() 
                         limits,
                         mitm.current_trust(),
                         std::collections::HashMap::new(),
-                        Default::default(),
                     ),
                     &tasks,
                 )

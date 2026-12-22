@@ -1253,7 +1253,7 @@ mod tests {
                     send_bps: 1000,
                     receive_bps: 1000,
                 });
-                let brutal_client = SingMuxClient::with_windows(
+                let brutal_client = SingMuxClient::new(
                     opts,
                     make_dial(
                         parent_w.clone(),
@@ -1262,7 +1262,6 @@ mod tests {
                         smux_dst.clone(),
                     ),
                     crate::testing::test_tasks(),
-                    None,
                 );
                 let err = brutal_client
                     .connect_tcp(&Address::new("never.example", 80), &Default::default())
@@ -1282,7 +1281,7 @@ mod tests {
 
                 // 4. Only once per protocol, test non-Brutal sing-mux child & its grandchildren.
                 if brutal_enabled {
-                    let smux_client = SingMuxClient::with_windows(
+                    let smux_client = SingMuxClient::new(
                         SingMuxOptions {
                             protocol: MuxProtocol::Smux,
                             padding: false,
@@ -1291,7 +1290,6 @@ mod tests {
                         },
                         make_dial(parent_w.clone(), bridges.clone(), next_id.clone(), smux_dst),
                         crate::testing::test_tasks(),
-                        None,
                     );
 
                     // Grandchild normal TCP succeeds

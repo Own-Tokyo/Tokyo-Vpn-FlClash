@@ -107,13 +107,12 @@ fn side(
     browser: &browser::Browser,
     dial: XhttpDial,
     tasks: &Tasks,
-    windows: Option<concord_common::H2WindowLimit>,
 ) -> io::Result<Side> {
     let (http1, period) = (opts.http1, opts.keep_alive_period);
     let tasks = tasks.clone();
     let make: Maker = match dial {
         XhttpDial::Tcp(dial) => {
-            Arc::new(move || Transport::within(http1, dial.clone(), period, tasks.clone(), windows))
+            Arc::new(move || Transport::new(http1, dial.clone(), period, tasks.clone()))
         }
         XhttpDial::Quic(dial) => Arc::new(move || Transport::h3(dial.clone(), tasks.clone())),
     };
@@ -130,12 +129,11 @@ fn side(
 }
 
 impl XhttpClient {
-    pub fn with_windows(
+    pub fn new(
         opts: XhttpOptions,
         dial: impl Into<XhttpDial>,
         download: Option<XhttpDownload>,
         tasks: Tasks,
-        windows: Option<concord_common::H2WindowLimit>,
     ) -> io::Result<Arc<XhttpClient>> {
         let mode = effective_mode(&opts, download.is_some())?;
         if mode == Mode::StreamOne && download.is_some() {
@@ -146,14 +144,7 @@ impl XhttpClient {
         let settings = Settings::resolve(&opts)?;
         let ids = session_id_generator(&opts)?;
         let browser = browser::Browser::new();
-        let up = side(
-            &opts,
-            settings.clone(),
-            &browser,
-            dial.into(),
-            &tasks,
-            windows,
-        )?;
+        let up = side(&opts, settings.clone(), &browser, dial.into(), &tasks)?;
         let down = download
             .map(|download| {
                 let mut down_opts = opts.clone();
@@ -169,7 +160,6 @@ impl XhttpClient {
                     &browser,
                     download.dial,
                     &tasks,
-                    windows,
                 )
             })
             .transpose()?;
@@ -581,12 +571,11 @@ mod tests {
             reuse: Some(XhttpReuse::default()),
             ..XhttpOptions::default()
         };
-        let client = XhttpClient::with_windows(
+        let client = XhttpClient::new(
             opts,
             dial,
             None,
             Tasks::current(Default::default(), Default::default()),
-            None,
         )
         .unwrap();
 

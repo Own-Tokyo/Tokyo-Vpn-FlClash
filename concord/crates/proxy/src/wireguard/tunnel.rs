@@ -179,13 +179,12 @@ impl Tunnel {
             }
             amnezia
         });
-        let stack = Stack::start_within(
+        let stack = Stack::start(
             &StackConfig {
                 addrs: config.addrs.iter().map(|net| net.ip()).collect(),
                 mtu: config.mtu,
                 gso: false,
             },
-            config.tcp_buffers,
             tasks,
         );
         let broken = Arc::new(Breaker::new(stack.driver.clone()));

@@ -399,11 +399,10 @@ fn harness(opts: SingMuxOptions) -> Harness {
         })
     };
     Harness {
-        client: SingMuxClient::with_windows(
+        client: SingMuxClient::new(
             opts,
             dial,
             concord_common::Tasks::current(Default::default(), Default::default()),
-            None,
         ),
         log,
         dials,

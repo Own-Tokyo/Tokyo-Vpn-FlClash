@@ -762,20 +762,6 @@ mod tests {
         }
     }
 
-    async fn sample_staged(mesh: &Arc<Mesh>) -> (TailscaleSpec, Arc<dyn Outbound>) {
-        let staged = mesh
-            .stage(
-                &base_config(true),
-                Path::new("/tmp/ts-state"),
-                &[vec![1, 2, 3]],
-                None,
-            )
-            .await
-            .unwrap();
-        let spec = staged.token.into_spec(test_env(), SockOpts::default());
-        (spec, staged.outbound)
-    }
-
     async fn sample_spec(mesh: &Arc<Mesh>, ephemeral: bool) -> TailscaleSpec {
         stage_spec(
             mesh,
@@ -951,7 +937,7 @@ mod tests {
             test_platform(),
             Tasks::current(Default::default(), Default::default()),
         );
-        let (spec, outbound) = sample_staged(&mesh).await;
+        let spec = sample_spec(&mesh, true).await;
         assert_eq!(
             mesh.reconcile(ReconcileGoal::ConfigureStopped(spec)).await,
             ReconcileOutcome::Applied
@@ -960,7 +946,8 @@ mod tests {
         assert!(!mesh.running());
         let env = test_env();
         let cx = DialCx::new(&env, Initiator::Direct, None);
-        let err = outbound
+        let err = mesh
+            .outbound()
             .connect(&cx, &Address::new("100.64.0.2", 80))
             .await
             .err()
@@ -1007,7 +994,7 @@ mod tests {
         });
 
         let mesh = Mesh::with_starter(test_platform(), tracked.tasks.clone(), starter);
-        let (spec, outbound) = sample_staged(&mesh).await;
+        let spec = sample_spec(&mesh, true).await;
         assert_eq!(
             mesh.reconcile(ReconcileGoal::EnsureRunning(spec)).await,
             ReconcileOutcome::Applied
@@ -1020,6 +1007,7 @@ mod tests {
         .await
         .unwrap();
 
+        let outbound = mesh.outbound();
         let env = test_env();
         let cx = DialCx::new(&env, Initiator::Direct, None);
 

@@ -131,17 +131,14 @@ async fn a_question_that_arrives_while_a_config_takes_over_is_answered_by_one_co
     });
     let engine = Engine::new(EngineConfig {
         sink: sink.clone(),
-        host: crate::HostProfile::native(),
+        android: false,
         platform: Arc::new(NativePlatform::new()),
     });
     let old = config("rule", before, "old-way", "old-way");
     let (engine, mixed, home) = running_as(engine, &old).await;
-    let mode = |mode: &str| -> UpdateRequest {
-        GeneralPatch {
-            mode: concord_common::TunnelMode::parse(mode),
-            ..GeneralPatch::default()
-        }
-        .into()
+    let mode = |mode: &str| UpdateRequest {
+        mode: concord_common::TunnelMode::parse(mode),
+        ..UpdateRequest::default()
     };
     engine.update(mode("direct")).await.unwrap();
     assert_eq!(ask(listen, "changed.example").await, Some([10, 0, 0, 1]));
@@ -312,7 +309,7 @@ async fn generations() -> Generations {
     });
     let engine = Engine::new(EngineConfig {
         sink: sink.clone(),
-        host: crate::HostProfile::native(),
+        android: false,
         platform: Arc::new(NativePlatform::new()),
     });
     let old = config("rule", before, "old-way", "old-way");

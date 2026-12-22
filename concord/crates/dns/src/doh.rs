@@ -39,6 +39,12 @@ impl DohTarget {
         host_port(&self.host, self.port)
     }
 
+    /// What events, logs and errors name this upstream by. The path may carry an access
+    /// token, so only the request takes it.
+    pub(crate) fn origin(&self) -> String {
+        format!("{}://{}", self.scheme(), self.host_port())
+    }
+
     fn authority(&self) -> String {
         let default = if self.secure { 443 } else { 80 };
         match (self.port == default, self.host.contains(':')) {
@@ -324,12 +330,7 @@ impl Client for DohClient {
     }
 
     fn address(&self) -> String {
-        format!(
-            "{}://{}{}",
-            self.target.scheme(),
-            self.target.host_port(),
-            self.target.path()
-        )
+        self.target.origin()
     }
 
     fn reset(&self) {

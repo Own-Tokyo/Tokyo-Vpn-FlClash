@@ -22,7 +22,6 @@ use crate::http::{
 };
 use crate::patch::Patch;
 use crate::shapes::{self, Catalog};
-use crate::ui::Ui;
 use crate::{CLIENT_TIMEOUT, stream};
 
 const DEFAULT_CONNECTIONS_INTERVAL_MS: u64 = 1000;
@@ -30,7 +29,6 @@ const DEFAULT_CONNECTIONS_INTERVAL_MS: u64 = 1000;
 pub struct Routes {
     pub control: Arc<Control>,
     pub sessions: Tasks,
-    pub ui: Option<Ui>,
 }
 
 impl Routes {
@@ -76,8 +74,6 @@ impl Routes {
                 empty(StatusCode::NO_CONTENT)
             }
             (&Method::GET, ["dns", "query"]) => self.dns_query(&request).await,
-            (&Method::GET, ["ui", ..]) if self.ui.is_some() => not_found_text(),
-            (_, ["ui", ..]) if self.ui.is_some() => method_not_allowed(),
             (_, ["restart" | "upgrade" | "debug" | "storage" | "ui", ..]) => unsupported(),
             (
                 _,

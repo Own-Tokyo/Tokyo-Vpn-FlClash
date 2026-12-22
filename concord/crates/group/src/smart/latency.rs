@@ -255,6 +255,11 @@ impl Tails {
         self.members.is_some() && self.members == members && self.vouches()
     }
 
+    #[cfg(test)]
+    pub fn holds_spikes(&self) -> bool {
+        self.spikes.is_some()
+    }
+
     pub fn floor(
         &self,
         members: Option<u64>,
@@ -330,6 +335,23 @@ impl History {
 pub(super) struct Trial {
     measure: Measure,
     reference: Delay,
+}
+
+#[cfg(test)]
+impl Trial {
+    pub fn from_slow_dials(reference: Duration) -> Self {
+        Self {
+            measure: Measure::Dial,
+            reference: Delay::measured(reference),
+        }
+    }
+
+    pub fn from_slow_replies(reference: Duration) -> Self {
+        Self {
+            measure: Measure::Reply,
+            reference: Delay::measured(reference),
+        }
+    }
 }
 
 enum Phase {
@@ -458,34 +480,5 @@ impl SiteLatency {
             },
             history.pair.millis(),
         ))
-    }
-}
-
-#[cfg(test)]
-mod fixtures {
-    use std::time::Duration;
-
-    use super::{Delay, Measure, Tails, Trial};
-
-    impl Tails {
-        pub fn holds_spikes(&self) -> bool {
-            self.spikes.is_some()
-        }
-    }
-
-    impl Trial {
-        pub fn from_slow_dials(reference: Duration) -> Self {
-            Self {
-                measure: Measure::Dial,
-                reference: Delay::measured(reference),
-            }
-        }
-
-        pub fn from_slow_replies(reference: Duration) -> Self {
-            Self {
-                measure: Measure::Reply,
-                reference: Delay::measured(reference),
-            }
-        }
     }
 }

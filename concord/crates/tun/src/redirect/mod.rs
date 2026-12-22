@@ -1,35 +1,37 @@
 //! `auto-redirect`: nftables, or iptables where the host has none, takes TCP to a local
 //! listener, so it skips the TUN's stack.
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 mod docker;
-#[cfg(any(linux_host, test))]
+#[cfg(any(target_os = "linux", test))]
 #[cfg_attr(
-    not(linux_host),
+    not(target_os = "linux"),
     allow(dead_code, reason = "only the tests run it off Linux")
 )]
 mod fw4;
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 mod iptables;
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
+mod lease;
+#[cfg(target_os = "linux")]
 mod listener;
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 #[allow(
     unsafe_code,
     reason = "nfnetlink is spoken over a raw socket, which has no safe wrapper here"
 )]
 mod netfilter;
-#[cfg(any(linux_host, test))]
+#[cfg(any(target_os = "linux", test))]
 #[cfg_attr(
-    not(linux_host),
+    not(target_os = "linux"),
     allow(dead_code, reason = "only the tests run it off Linux")
 )]
 mod rules;
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 mod runtime;
-#[cfg(any(linux_host, test))]
+#[cfg(any(target_os = "linux", test))]
 #[cfg_attr(
-    not(linux_host),
+    not(target_os = "linux"),
     allow(dead_code, reason = "only the tests run it off Linux")
 )]
 mod wire;
@@ -46,18 +48,15 @@ pub enum Backend {
 /// Changes nothing on the host. A probe that fails says nftables: the start then reports the
 /// failure.
 pub fn redirect_backend() -> Backend {
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     return runtime::backend().unwrap_or(Backend::Nftables);
-    #[cfg(not(linux_host))]
+    #[cfg(not(target_os = "linux"))]
     Backend::Nftables
 }
 
-/// Whether this build has `auto-redirect`; without it the key does nothing.
-pub const AUTO_REDIRECT: bool = cfg!(linux_host);
-
 /// Removes the `auto-redirect` rules that a process which was killed left on the host.
+#[cfg(target_os = "linux")]
 pub async fn remove_stale_redirect() {
-    #[cfg(linux_host)]
     runtime::remove_stale().await;
 }
 
@@ -65,8 +64,10 @@ pub async fn remove_stale_redirect() {
 pub const REDIRECT_OFF: &str = "[TUN] auto-redirect is off: it needs nftables, or iptables and no \
                                 route address sets, and TCP goes through the TUN";
 
-#[cfg(linux_host)]
-pub(crate) use runtime::{AutoRedirect, Start, take_over};
+#[cfg(target_os = "linux")]
+pub(crate) use lease::Lease;
+#[cfg(target_os = "linux")]
+pub(crate) use runtime::{AutoRedirect, Start, claim};
 
 /// How a TUN is asked to tell the TCP it redirects.
 #[derive(Clone, Debug, PartialEq, Eq)]

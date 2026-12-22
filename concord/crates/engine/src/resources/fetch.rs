@@ -244,12 +244,9 @@ impl Fetcher for FetchAs<'_> {
                         })
                         .collect(),
                 };
-                // RFC 9110 §15.4.5: a 304 has no content, whatever encoding its headers name.
-                if head.status != http::StatusCode::NOT_MODIFIED.as_u16() {
-                    pump(&mut response, gunzip, sink).await?;
-                    if !head.is_success() {
-                        tracing::warn!("fetch answered {}", hops.join(" -> "));
-                    }
+                pump(&mut response, gunzip, sink).await?;
+                if !head.is_success() {
+                    tracing::warn!("fetch answered {}", hops.join(" -> "));
                 }
                 drop(connection);
                 return Ok(head);

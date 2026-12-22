@@ -481,10 +481,7 @@ async fn a_closed_flow_leaves_the_table_after_time_wait() {
 #[tokio::test]
 async fn syns_past_the_flow_limit_are_refused() {
     let h = start(StackOptions {
-        limits: concord_tun::StackLimits {
-            tcp_flows: std::num::NonZeroUsize::new(1),
-            ..Default::default()
-        },
+        max_tcp_flows: 1,
         ..StackOptions::new(concord_common::Tasks::current(
             Default::default(),
             Default::default(),
@@ -511,10 +508,7 @@ async fn syns_past_the_flow_limit_are_refused() {
 #[tokio::test]
 async fn a_full_table_evicts_time_wait_before_syn_received() {
     let mut h = start(StackOptions {
-        limits: concord_tun::StackLimits {
-            tcp_flows: std::num::NonZeroUsize::new(2),
-            ..Default::default()
-        },
+        max_tcp_flows: 2,
         ..StackOptions::new(concord_common::Tasks::current(
             Default::default(),
             Default::default(),

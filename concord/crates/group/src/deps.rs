@@ -90,5 +90,4 @@ pub struct GroupDeps {
     pub extra_builtins: Vec<Arc<dyn Outbound>>,
     /// Where provider updates, health checks and their HTTP connections run.
     pub tasks: Tasks,
-    pub etag_support: bool,
 }

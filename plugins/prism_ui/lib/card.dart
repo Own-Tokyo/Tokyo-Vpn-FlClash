@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
@@ -5,16 +7,16 @@ import 'package:prism_ui/common_button.dart';
 import 'package:prism_ui/context.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/list_leading_space.dart';
+import 'package:prism_ui/measure.dart';
 import 'package:prism_ui/metrics.dart';
-import 'package:prism_ui/models.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/surface.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
 import 'fade_box.dart';
-import 'list.dart';
 import 'press_surface.dart';
+import 'scaffold.dart';
 import 'text.dart';
 
 class Info {
@@ -26,15 +28,15 @@ class Info {
 
 class InfoHeader extends StatelessWidget {
   final Info info;
-  final List<IconButtonData> actions;
+  final List<Widget> actions;
   final EdgeInsets? padding;
 
   const InfoHeader({
     super.key,
     required this.info,
     this.padding,
-    this.actions = const [],
-  });
+    List<Widget>? actions,
+  }) : actions = actions ?? const [];
 
   /// Where a header set over a page's grouped lists starts: its glyph's ink
   /// on the lists' inner inset, as a row's leading glyph, and its end where
@@ -53,16 +55,25 @@ class InfoHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final actionInset = 8.mAp(context);
     final glyph = info.glyph == null
         ? null
         : GlyphIcon(
             info.glyph!,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           );
-    return HeaderWithActions(
-      padding: padding ?? _pagePaddingOf(context, glyph),
-      actions: actions,
-      gap: 8,
+    EdgeInsetsGeometry nextPadding = padding ?? _pagePaddingOf(context, glyph);
+    if (actions.isNotEmpty) {
+      nextPadding = nextPadding.subtract(
+        EdgeInsets.symmetric(vertical: actionInset),
+      );
+    }
+    final lineHeight = MeasureScope.of(context).cardHeaderHeight;
+    final rowHeight = info.glyph == null
+        ? lineHeight
+        : math.max(lineHeight, IconTheme.of(context).size ?? Glyph.size);
+    return Padding(
+      padding: nextPadding,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -90,7 +101,17 @@ class InfoHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (actions.isEmpty) const SizedBox(width: 8),
+          const SizedBox(width: 8),
+          if (actions.isNotEmpty)
+            SizedBox(
+              height: rowHeight + actionInset * 2,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: appBarActionSpace,
+                children: [...actions],
+              ),
+            ),
         ],
       ),
     );

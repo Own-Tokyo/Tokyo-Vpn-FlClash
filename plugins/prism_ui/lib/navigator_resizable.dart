@@ -30,7 +30,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/drag_back.dart';
-import 'package:prism_ui/keyboard_departure.dart';
 
 /// Sizes itself to the content of the current route of the [Navigator] below
 /// it, and follows the routes' transitions from one size to the next.
@@ -45,23 +44,9 @@ class NavigatorResizable extends StatefulWidget {
 
 class _NavigatorResizableState extends State<NavigatorResizable> {
   final _sizes = _RouteSizes();
-  KeyboardDeparture? _departure;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final departure = KeyboardDeparture.maybeOf(context);
-    if (departure != _departure) {
-      _departure?.untrack(_destination);
-      _departure = departure?..track(_destination);
-    }
-  }
-
-  double? _destination() => _sizes.destination?.height;
 
   @override
   void dispose() {
-    _departure?.untrack(_destination);
     _sizes.dispose();
     super.dispose();
   }
@@ -169,14 +154,6 @@ class _RouteSizes extends ChangeNotifier implements ValueListenable<Size> {
   ({Route<dynamic> route, Animation<Size?> interpolation})? _drag;
   Size? _lastValidSize;
 
-  ValueGetter<Size?>? _destination;
-
-  /// The measured size the transition ends at; null while none runs.
-  Size? get destination {
-    final end = _interpolation == null ? null : _destination?.call();
-    return end != null && end.isFinite ? end : null;
-  }
-
   @override
   Size get value {
     final size = _interpolation == null
@@ -194,20 +171,15 @@ class _RouteSizes extends ChangeNotifier implements ValueListenable<Size> {
     super.dispose();
   }
 
-  void _interpolate(
-    Animation<Size?> interpolation, {
-    required ValueGetter<Size?> destination,
-  }) {
+  void _interpolate(Animation<Size?> interpolation) {
     _interpolation?.removeListener(notifyListeners);
     _interpolation = interpolation..addListener(notifyListeners);
-    _destination = destination;
   }
 
   void _settle(Route<dynamic>? route) {
     final oldSize = value;
     _interpolation?.removeListener(notifyListeners);
     _interpolation = null;
-    _destination = null;
     _settledRoute = route;
     if (value != oldSize) {
       notifyListeners();
@@ -257,7 +229,6 @@ class _RouteSizes extends ChangeNotifier implements ValueListenable<Size> {
         start: () => from,
         end: () => _contentSizes[route],
       ).animate(_TransitionProgress(route)),
-      destination: () => _contentSizes[route],
     );
 
     void handleStatus(AnimationStatus status) {
@@ -328,10 +299,7 @@ class _RouteSizes extends ChangeNotifier implements ValueListenable<Size> {
             start: () => _contentSizes[route],
             end: () => _lerpEndSize(_contentSizes[route]!, from, progress),
           );
-    _interpolate(
-      tween.animate(_TransitionProgress(exiting)),
-      destination: () => _contentSizes[route],
-    );
+    _interpolate(tween.animate(_TransitionProgress(exiting)));
 
     void handleStatus(AnimationStatus status) {
       if (!status.isDismissed) {
@@ -357,7 +325,6 @@ class _RouteSizes extends ChangeNotifier implements ValueListenable<Size> {
         start: () => _contentSizes[target],
         end: () => from,
       ).animate(route.animation!),
-      destination: () => _contentSizes[target],
     );
     _drag = (route: route, interpolation: _interpolation!);
   }

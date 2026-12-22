@@ -249,7 +249,7 @@ fn datagram_frame(opts: &ShadowQuicOpts) -> u64 {
     or_default(opts.max_datagram_frame_size, DEFAULT_FRAME)
 }
 
-fn transport(opts: &ShadowQuicOpts, limit: Option<concord_common::QuicWindowLimit>) -> Transport {
+fn transport(opts: &ShadowQuicOpts) -> Transport {
     Transport {
         stream_window: or_default(opts.recv_window_conn, STREAM_WINDOW),
         conn_window: or_default(opts.recv_window, CONN_WINDOW),
@@ -261,7 +261,6 @@ fn transport(opts: &ShadowQuicOpts, limit: Option<concord_common::QuicWindowLimi
         streams: Some(or_default(opts.max_open_streams, DEFAULT_STREAMS)),
         mtu_discovery: !opts.disable_mtu_discovery,
         congestion: None,
-        limit,
     }
 }
 
@@ -323,7 +322,7 @@ pub(crate) fn build(
         }),
         crypto: Crypto::Custom(Arc::new(jls)),
         transport: LinkTransport::Switchable {
-            transport: transport(opts, ctx.quic_windows),
+            transport: transport(opts),
             initial,
         },
         obfs: ObfsSpec::None,

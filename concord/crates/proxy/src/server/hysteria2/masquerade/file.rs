@@ -1,105 +1,43 @@
-//! Go's `http.FileServer(http.Dir(root))` (`fs.go` `serveFile`, `serveContent`), which mihomo
-//! serves both a hysteria2 `masquerade` directory and `external-ui` with, with the root and every
-//! path under it confined to the home directory: a path through a symlink is not found, where Go
-//! follows it. Several ranges are answered as none, with the whole file, where Go sends
-//! `multipart/byteranges`. A bare `fs.go` or `sniff.go` line is in `github.com/metacubex/http`
-//! v0.1.8.
-
-mod content_type;
-mod reply;
+//! Go's `http.FileServer(http.Dir(root))` (`fs.go` `serveFile`, `serveContent`),
+//! with the root and every path under it confined to the home directory: a path through a
+//! symlink is not found, where Go follows it. Several ranges are answered as none, with the
+//! whole file, where Go sends `multipart/byteranges`.
 
 use std::io::{self, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use bytes::Bytes;
 use concord_common::Tasks;
+use concord_platform::{HomeDir, HomeEntry, HomeReadDir};
 use http::{Method, Request, StatusCode, header};
 use percent_encoding::percent_decode_str;
 use time::OffsetDateTime;
 use time::format_description::FormatItem;
-
-use crate::{HomeDir, HomeEntry, HomeReadDir};
 use time::macros::format_description;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use content_type::{SNIFF_LEN, by_extension, sniff};
-pub use reply::{Body, Reply, http_date};
-use reply::{FileBody, HTTP_DATE};
+use super::content_type::{SNIFF_LEN, by_extension, sniff};
+use super::{Body, HTTP_DATE, Reply, http_date};
 
 const INDEX: &str = "/index.html";
 
-/// A directory inside a home directory, or that directory itself, as a profile names one to be
-/// served.
-#[derive(Clone, Debug)]
-pub struct ServedDir {
+pub(in crate::server::hysteria2) struct Files {
+    root: PathBuf,
     home: Arc<HomeDir>,
-    path: PathBuf,
 }
 
-impl ServedDir {
-    /// One that does not exist yet is served once it does, as sing-box takes it
-    /// (`experimental/clashapi/server.go:133-137`); anything else that is there is refused.
-    pub fn of_profile(home: &Arc<HomeDir>, dir: &str) -> io::Result<Self> {
-        let path = home.confine(dir)?;
-        match home.open_read_entry(&path) {
-            Ok(HomeEntry::Dir(_)) => {}
-            Ok(HomeEntry::File { .. }) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::NotADirectory,
-                    "not a directory",
-                ));
-            }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err),
-        }
-        Ok(ServedDir {
+impl Files {
+    pub(super) fn new(root: &str, home: &Arc<HomeDir>) -> io::Result<Self> {
+        Ok(Files {
+            root: home.confine_profile_file(root)?,
             home: home.clone(),
-            path,
         })
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl PartialEq for ServedDir {
-    fn eq(&self, other: &Self) -> bool {
-        self.path == other.path
-    }
-}
-
-impl Eq for ServedDir {}
-
-pub struct FileServer {
-    root: PathBuf,
-    home: Arc<HomeDir>,
-    /// The root itself is answered only while what opens there is a directory.
-    directory: bool,
-}
-
-impl FileServer {
-    /// `root` is a path the caller has already confined to `home`, and may be a file.
-    pub fn new(root: PathBuf, home: Arc<HomeDir>) -> Self {
-        FileServer {
-            root,
-            home,
-            directory: false,
-        }
-    }
-
-    pub fn of(dir: ServedDir) -> Self {
-        FileServer {
-            root: dir.path,
-            home: dir.home,
-            directory: true,
-        }
-    }
-
     /// `fileHandler.ServeHTTP` and `serveFile` with its canonical-path redirects.
-    pub async fn answer(&self, request: &Request<()>, tasks: Tasks) -> Reply {
+    pub(super) async fn answer(&self, request: &Request<()>, tasks: Tasks) -> Reply {
         let raw = request.uri().path();
         let decoded = percent_decode_str(raw).decode_utf8_lossy();
         let url = if decoded.starts_with('/') {
@@ -182,20 +120,10 @@ impl FileServer {
         if unsafe_name {
             return None;
         }
-        let (home, root, directory) = (self.home.clone(), self.root.clone(), self.directory);
+        let (home, root) = (self.home.clone(), self.root.clone());
         let opening = tasks.spawn_blocking(move || {
-            let named = root.join(relative);
-            let confined = if directory {
-                home.confine(named)
-            } else {
-                home.confine_profile_file(named)
-            };
-            let path = confined.ok()?;
-            let at_root = path == root;
-            match Opened::open(&home, path) {
-                Ok(Opened::File { .. }) if directory && at_root => None,
-                opened => Some(opened),
-            }
+            let path = home.confine_profile_file(root.join(relative)).ok()?;
+            Some(Opened::open(&home, path))
         });
         opening
             .await
@@ -715,7 +643,7 @@ async fn serve_file(
     }
     reply
         .header(header::CONTENT_LENGTH, &length.to_string())
-        .body(Body::File(FileBody::new(file, length)))
+        .body(Body::File { file, length })
 }
 
 /// `httpRange.contentRange` in Go's signed arithmetic: an empty range of an empty file reads
@@ -723,6 +651,15 @@ async fn serve_file(
 fn content_range(range: Range, size: u64) -> String {
     let last = i128::from(range.start) + i128::from(range.length) - 1;
     format!("bytes {}-{last}/{size}", range.start)
+}
+
+impl Reply {
+    fn last_modified(self, modified: Option<SystemTime>) -> Self {
+        match modified.and_then(http_date) {
+            Some(date) => self.header(header::LAST_MODIFIED, &date),
+            None => self,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -839,7 +776,7 @@ mod tests {
 
         let meta = std::fs::metadata(dir.path()).unwrap();
         let home = Arc::new(HomeDir::with_owner(dir.path(), meta.uid(), meta.gid()));
-        let files = FileServer::new(home.confine_profile_file(&web).unwrap(), home.clone());
+        let files = Files::new(web.to_str().unwrap(), &home).unwrap();
         let tasks = Tasks::new(
             tokio_util::task::TaskTracker::new(),
             tokio_util::sync::CancellationToken::new(),

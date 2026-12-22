@@ -20,7 +20,6 @@
       "keep-alive-interval",
       "disable-keep-alive",
       "global-ua",
-      "etag-support",
       "proxies",
       "proxy-groups",
       "proxy-providers",
@@ -47,8 +46,6 @@
       "external-controller",
       "secret",
       "external-controller-cors",
-      "external-ui",
-      "external-ui-name",
       "bind-address",
       "lan-allowed-ips",
       "lan-disallowed-ips",
@@ -71,7 +68,9 @@
       "external-controller-unix",
       "external-controller-tls",
       "external-controller-routing-mark",
+      "external-ui",
       "external-ui-url",
+      "external-ui-name",
       "external-doh-server",
       "global-client-fingerprint",
       "lgbm-auto-update",
@@ -81,7 +80,8 @@
     "inert": [
       "geodata-mode",
       "geodata-loader",
-      "geosite-matcher"
+      "geosite-matcher",
+      "etag-support"
     ],
     "defaults": {
       "port": 0,
@@ -111,7 +111,6 @@
       "tcp-concurrent": false,
       "find-process-mode": "strict",
       "global-ua": "clash.meta/1.10.0",
-      "etag-support": true,
       "keep-alive-idle": 0,
       "keep-alive-interval": 0,
       "disable-keep-alive": false,

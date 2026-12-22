@@ -33,7 +33,6 @@ pub(super) struct Spec {
     pub(super) underlay: Underlay,
     pub(super) toml: String,
     pub(super) mtu: usize,
-    pub(super) buffers: Option<crate::stack::TcpBufferCeilings>,
     pub(super) ipv4: Option<Ipv4Addr>,
     pub(super) state: Option<(Arc<HomeDir>, PathBuf)>,
     pub(super) tasks: Tasks,
@@ -177,7 +176,6 @@ async fn run(shared: Arc<Shared>) {
             unstarted.notifier(),
             reach.clone(),
             spec.mtu,
-            spec.buffers,
             spec.ipv4,
             &spec.tasks,
         );

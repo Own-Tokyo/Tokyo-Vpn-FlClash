@@ -31,9 +31,6 @@ use tokio_util::sync::CancellationToken;
 pub(crate) use self::assoc::open_assoc;
 pub(crate) use self::batch::BatchRound;
 use self::batch::{flush_batch, forget_round_flow, is_staged, stage, take_round_flow};
-#[cfg(test)]
-use self::idle::UDP_IDLE;
-pub(crate) use self::idle::idle_for;
 pub(crate) use self::nat::{UdpNat, handle};
 #[cfg(test)]
 use self::recv::{adopt, receive_loop};
@@ -49,7 +46,6 @@ use crate::tcp::{failed_record, new_record, server_host};
 
 mod assoc;
 mod batch;
-mod idle;
 mod nat;
 pub use nat::ConnectionMemory;
 mod recv;
@@ -211,12 +207,10 @@ struct Flow {
     pending: Mutex<Pending>,
     sniffed: Notify,
     last_active: AtomicU32,
-    /// In sweep ticks.
-    idle: AtomicU32,
 }
 
 impl Flow {
-    fn new(now: u32, sniff: SniffState, idle: Duration) -> Arc<Self> {
+    fn new(now: u32, sniff: SniffState) -> Arc<Self> {
         Arc::new(Flow {
             phase: RwLock::new(FlowPhase::Setting),
             pending: Mutex::new(Pending {
@@ -225,7 +219,6 @@ impl Flow {
             }),
             sniffed: Notify::new(),
             last_active: AtomicU32::new(now),
-            idle: AtomicU32::new(idle::ticks(idle)),
         })
     }
 
@@ -413,9 +406,6 @@ struct Session {
     /// `None` once the session has retired in `UdpNat::end_session`, rejecting late bindings.
     flows: Mutex<Option<HashMap<FlowId, Weak<Flow>>>>,
     last_active: AtomicU32,
-    /// The longest `idle` of any flow ever bound to it, so it outlives each of them; until the
-    /// first binds, right after the session is made, the shortest any flow has.
-    idle: AtomicU32,
     overflow: Overflow,
     ended: AtomicBool,
     /// Woken when an adopted session ends, so its writer polls it once more and drops it.
@@ -502,7 +492,6 @@ pub(crate) mod tests {
     mod alloc;
     mod assoc;
     pub(crate) mod lifecycle;
-    mod quic_block;
 
     #[tokio::test]
     async fn a_flow_named_by_its_connection_follows_the_client_and_no_other_connection() {
@@ -804,8 +793,7 @@ pub(crate) mod tests {
 
     pub(crate) fn inner() -> (Tunnel, Arc<Inner>) {
         let table = ConnTable::new(Arc::new(NullSink), crate::test_tasks());
-        let tunnel =
-            Tunnel::with_udp_flows(table, LoopbackGuard::new(false), crate::test_tasks(), None);
+        let tunnel = Tunnel::new(table, LoopbackGuard::new(false), crate::test_tasks());
         let inner = tunnel.inner().clone();
         (tunnel, inner)
     }
@@ -863,7 +851,6 @@ pub(crate) mod tests {
             restore: Restores::default(),
             flows: Mutex::new(Some(HashMap::new())),
             last_active: AtomicU32::new(0),
-            idle: AtomicU32::new(idle::ticks(UDP_IDLE)),
             overflow: Overflow::default(),
             ended: AtomicBool::new(false),
             replies: Mutex::new(None),
@@ -887,29 +874,7 @@ pub(crate) mod tests {
     }
 
     fn pending_flow() -> Arc<Flow> {
-        Flow::new(0, SniffState::Idle, UDP_IDLE)
-    }
-
-    #[tokio::test]
-    async fn a_tunnel_holds_the_udp_flows_it_was_given() {
-        let tasks = crate::test_tasks();
-        let table = ConnTable::new(Arc::new(concord_common::NullSink), tasks.clone());
-        let tunnel = Tunnel::with_udp_flows(
-            table,
-            LoopbackGuard::new(false),
-            tasks,
-            std::num::NonZeroUsize::new(2),
-        );
-        let nat = &tunnel.inner().nat;
-        for port in 1..=5 {
-            let id = FlowId {
-                src: SocketAddr::from(([10, 0, 0, 2], port)),
-                conn: 0,
-                dst: target(),
-            };
-            let _ = nat.get_or_create_flow(id, pending_flow);
-            assert_eq!(nat.flows.len(), usize::from(port.min(2)));
-        }
+        Flow::new(0, SniffState::Idle)
     }
 
     #[test]
@@ -957,7 +922,6 @@ pub(crate) mod tests {
             }),
             sniffed: Notify::new(),
             last_active: AtomicU32::new(0),
-            idle: AtomicU32::new(idle::ticks(UDP_IDLE)),
         })
     }
 

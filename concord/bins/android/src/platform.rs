@@ -5,7 +5,7 @@ use arc_swap::ArcSwapOption;
 use async_trait::async_trait;
 use concord_common::{FlowKey, Network, ProcessInfo, RawSocket};
 use concord_platform::owner::procnet;
-use concord_platform::{FdPressure, InterfaceInfo, Platform, Protection};
+use concord_platform::{FdPressure, InterfaceInfo, Platform};
 
 const PROCFS_FROM_SDK: i32 = 29;
 const IPPROTO_TCP: i32 = 6;
@@ -69,16 +69,11 @@ impl<C: PlatformHost> AndroidPlatform<C> {
 
 #[async_trait]
 impl<C: PlatformHost> Platform for AndroidPlatform<C> {
-    fn protect(&self, socket: RawSocket) -> Protection {
-        let protected = self
-            .host
-            .load_full()
-            .is_some_and(|host| i32::try_from(socket.0).is_ok_and(|fd| host.protect(fd)));
-        if protected {
-            Protection::Protected
-        } else {
-            Protection::Deferred
-        }
+    fn protect(&self, socket: RawSocket) -> bool {
+        let Some(host) = self.host.load_full() else {
+            return false;
+        };
+        i32::try_from(socket.0).is_ok_and(|fd| host.protect(fd))
     }
 
     async fn find_owner(&self, flow: &FlowKey) -> Option<ProcessInfo> {
@@ -196,16 +191,16 @@ mod tests {
     #[test]
     fn protect_reaches_the_host_only_while_it_is_set_and_reports_its_answer() {
         let (platform, recorder) = platform(Recorder::default(), 34);
-        assert_eq!(platform.protect(RawSocket(7)), Protection::Protected);
+        assert!(platform.protect(RawSocket(7)));
         recorder
             .refuse
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(platform.protect(RawSocket(9)), Protection::Deferred);
+        assert!(!platform.protect(RawSocket(9)));
         recorder
             .refuse
             .store(false, std::sync::atomic::Ordering::Relaxed);
         platform.set_host(None);
-        assert_eq!(platform.protect(RawSocket(8)), Protection::Deferred);
+        assert!(!platform.protect(RawSocket(8)));
         assert_eq!(*lock(&recorder.protected), vec![7]);
         assert!(!platform.has_host());
     }

@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use concord_common::sync::lock;
 use concord_common::task::until_cancelled;
@@ -32,7 +31,7 @@ use crate::tcp::{DIAL_TIMEOUT, TrackedMeter, end_of, failed_record, new_record, 
 #[cfg(test)]
 mod tests;
 
-use crate::udp::{PENDING_CAPACITY, idle_for};
+use crate::udp::{MAX_FLOWS, PENDING_CAPACITY};
 
 struct Admitted {
     runtime: Arc<Runtime>,
@@ -167,10 +166,9 @@ impl UdpAssoc for Assoc {
                 Err(mpsc::error::TrySendError::Closed(back)) => packet = back,
             }
         }
-        if flows.len() >= self.inner.nat.max_flows && !flows.contains_key(&key) {
+        if flows.len() >= MAX_FLOWS && !flows.contains_key(&key) {
             return;
         }
-        let idle = idle_for(target.port(), packet.as_slice());
         let (queue, queued) = mpsc::channel(PENDING_CAPACITY);
         let _ = queue.try_send(packet);
         flows.insert(key, queue.clone());
@@ -182,7 +180,6 @@ impl UdpAssoc for Assoc {
             closing: self.inner.table.closing(),
             meta: flow.meta(),
             reply: reply.clone(),
-            idle,
             _listed: Listed {
                 flows: self.flows.clone(),
                 key,
@@ -229,7 +226,6 @@ struct UdpTask {
     closing: CancellationToken,
     meta: FlowMeta,
     reply: Arc<dyn UdpReply>,
-    idle: Duration,
     _listed: Listed,
 }
 
@@ -255,16 +251,10 @@ impl UdpTask {
         };
         let tracked = registration.tracked();
         let cancel = tracked.record.cancel.clone();
+        let idle = admitted.runtime.live().udp_timeout;
         let target = admitted.target;
         drop(admitted);
-        let exchange = exchange(
-            &socket,
-            &mut queued,
-            &*self.reply,
-            tracked,
-            target,
-            self.idle,
-        );
+        let exchange = exchange(&socket, &mut queued, &*self.reply, tracked, target, idle);
         let _ = until_cancelled(&cancel, exchange).await;
     }
 }
@@ -285,7 +275,7 @@ async fn exchange(
     reply: &dyn UdpReply,
     tracked: &Arc<Tracked>,
     target: SocketAddr,
-    idle: Duration,
+    idle: std::time::Duration,
 ) {
     let from = Address::Socket(target);
     let mut deadline = Instant::now() + idle;

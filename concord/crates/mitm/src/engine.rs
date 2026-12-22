@@ -118,8 +118,12 @@ impl Drop for SessionSlot {
     }
 }
 
+pub(crate) fn domain_of(flow: &InterceptFlow) -> &str {
+    flow.host.as_deref().unwrap_or_default()
+}
+
 pub(crate) fn host_of(flow: &InterceptFlow) -> String {
-    match (flow.domain(), flow.dst_ip) {
+    match (domain_of(flow), flow.dst_ip) {
         ("", Some(ip)) => ip.to_string(),
         (domain, _) => domain.to_string(),
     }
@@ -214,7 +218,7 @@ impl Core {
         }
         let hosts = &self.config.hosts;
         let port = flow.port;
-        let domain = flow.domain();
+        let domain = domain_of(flow);
         if port == HTTP_PORT && (self.config.plain_http || self.shared.dialer.reads_http(flow)) {
             return match (domain, flow.dst_ip) {
                 ("", Some(ip)) => {
@@ -228,7 +232,7 @@ impl Core {
             return false;
         }
         if !domain.is_empty() {
-            return if flow.name.is_sniffed() {
+            return if flow.sniffed {
                 hosts.matches_sniffed(domain, port)
             } else {
                 hosts.matches(domain, port)
@@ -252,8 +256,8 @@ impl Core {
         {
             return false;
         }
-        let (None, Some(ip)) = (flow.name.rule(), flow.dst_ip) else {
-            return self.config.hosts.matches(flow.domain(), flow.port);
+        let (None, Some(ip)) = (&flow.host, flow.dst_ip) else {
+            return self.config.hosts.matches(domain_of(flow), flow.port);
         };
         let key = (ip, flow.port);
         let cached = lock(&self.quic).get(&key);
@@ -436,7 +440,10 @@ impl MitmEngine {
         let server_name = if hello.server_name.is_empty() {
             host_of(&flow)
         } else {
-            flow.name.sniff_unnamed(&hello.server_name);
+            if domain_of(&flow).is_empty() {
+                flow.host = Some(hello.server_name.as_str().into());
+                flow.sniffed = true;
+            }
             hello.server_name.clone()
         };
         if !core.config.hosts.matches_sniffed(&server_name, flow.port) {

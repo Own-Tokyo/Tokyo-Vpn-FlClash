@@ -34,15 +34,10 @@ impl From<Side> for rustls::Side {
     }
 }
 
-// Concord: see `QuicClientConfig::on_handshake_error`.
-type HandshakeErrorHook = Arc<dyn Fn(&Error) + Send + Sync>;
-
 /// A rustls TLS session
 pub struct TlsSession {
     version: Version,
     got_handshake_data: bool,
-    // Concord: see `QuicClientConfig::on_handshake_error`.
-    on_error: Option<HandshakeErrorHook>,
     next_secrets: Option<Secrets>,
     inner: Connection,
     suite: Suite,
@@ -110,10 +105,6 @@ impl crypto::Session for TlsSession {
 
     fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
         self.inner.read_hs(buf).map_err(|e| {
-            // Concord: the `TransportError` keeps only the error's text.
-            if let Some(hook) = &self.on_error {
-                hook(&e);
-            }
             if let Some(alert) = self.inner.alert() {
                 TransportError {
                     code: TransportErrorCode::crypto(alert.into()),
@@ -300,17 +291,9 @@ pub struct HandshakeData {
 pub struct QuicClientConfig {
     pub(crate) inner: Arc<rustls::ClientConfig>,
     initial: Suite,
-    // Concord: see `on_handshake_error`.
-    on_error: Option<HandshakeErrorHook>,
 }
 
 impl QuicClientConfig {
-    /// Concord: calls `hook` with the rustls error that fails a handshake of a session started
-    /// from this config, before it becomes a [`TransportError`], which keeps only its text.
-    pub fn on_handshake_error(&mut self, hook: impl Fn(&Error) + Send + Sync + 'static) {
-        self.on_error = Some(Arc::new(hook));
-    }
-
     #[cfg(feature = "platform-verifier")]
     pub(crate) fn with_platform_verifier() -> Result<Self, Error> {
         // Keep in sync with `inner()` below
@@ -326,7 +309,6 @@ impl QuicClientConfig {
             initial: initial_suite_from_provider(inner.crypto_provider())
                 .expect("no initial cipher suite found"),
             inner: Arc::new(inner),
-            on_error: None,
         })
     }
 
@@ -341,7 +323,6 @@ impl QuicClientConfig {
             initial: initial_suite_from_provider(inner.crypto_provider())
                 .expect("no initial cipher suite found"),
             inner: Arc::new(inner),
-            on_error: None,
         }
     }
 
@@ -353,11 +334,7 @@ impl QuicClientConfig {
         initial: Suite,
     ) -> Result<Self, NoInitialCipherSuite> {
         match initial.suite.common.suite {
-            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self {
-                inner,
-                initial,
-                on_error: None,
-            }),
+            CipherSuite::TLS13_AES_128_GCM_SHA256 => Ok(Self { inner, initial }),
             _ => Err(NoInitialCipherSuite { specific: true }),
         }
     }
@@ -387,7 +364,6 @@ impl crypto::ClientConfig for QuicClientConfig {
         Ok(Box::new(TlsSession {
             version,
             got_handshake_data: false,
-            on_error: self.on_error.clone(),
             next_secrets: None,
             inner: rustls::quic::Connection::Client(
                 rustls::quic::ClientConnection::new(
@@ -421,7 +397,6 @@ impl TryFrom<Arc<rustls::ClientConfig>> for QuicClientConfig {
             initial: initial_suite_from_provider(inner.crypto_provider())
                 .ok_or(NoInitialCipherSuite { specific: false })?,
             inner,
-            on_error: None,
         })
     }
 }
@@ -545,7 +520,6 @@ impl crypto::ServerConfig for QuicServerConfig {
         Box::new(TlsSession {
             version,
             got_handshake_data: false,
-            on_error: None,
             next_secrets: None,
             inner: rustls::quic::Connection::Server(
                 rustls::quic::ServerConnection::new(self.inner.clone(), version, to_vec(params))

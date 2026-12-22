@@ -41,7 +41,7 @@ fn world() -> &'static World {
         let bus = EventBus::new();
         let engine = Engine::new(EngineConfig {
             sink: bus.clone(),
-            host: concord_engine::HostProfile::android(),
+            android: true,
             platform: Arc::new(NativePlatform::new()),
         });
         let control = Control::new(engine, bus.clone(), ControlOptions::default());
@@ -55,11 +55,6 @@ fn world() -> &'static World {
             home: tempfile::tempdir().unwrap(),
         }
     })
-}
-
-#[cfg(all(unix, feature = "listen"))]
-pub(crate) fn install_world() {
-    world();
 }
 
 struct Host {

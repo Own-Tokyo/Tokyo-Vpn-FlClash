@@ -54,13 +54,12 @@ impl Tunnel {
         };
         let mtu = config.mtu;
         let tasks = &config.link.tasks;
-        let wired = Stack::start_within(
+        let wired = Stack::start(
             &StackConfig {
                 addrs: config.addrs.clone(),
                 mtu,
                 gso: false,
             },
-            config.tcp_buffers,
             tasks,
         );
         let stack = wired.stack;

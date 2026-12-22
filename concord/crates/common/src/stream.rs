@@ -439,6 +439,10 @@ impl<S> PeekedStream<S> {
         }
     }
 
+    pub fn inner_mut(&mut self) -> &mut S {
+        &mut self.inner
+    }
+
     pub fn buffered(&self) -> &[u8] {
         self.replay.pending()
     }

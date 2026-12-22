@@ -41,8 +41,14 @@ const fn tiers(
 }
 
 /// What each picks in mihomo has no counterpart here: whether GEOIP reads `GeoIP.dat` instead of the
-/// mmdb, how much of a `.dat` file stays in memory, and how a geosite list is matched.
-const TOP_INERT: &[&str] = &["geodata-mode", "geodata-loader", "geosite-matcher"];
+/// mmdb, how much of a `.dat` file stays in memory, how a geosite list is matched, and whether a
+/// download is skipped on an unchanged ETag.
+const TOP_INERT: &[&str] = &[
+    "geodata-mode",
+    "geodata-loader",
+    "geosite-matcher",
+    "etag-support",
+];
 
 /// Where mihomo fetches `GeoIP.dat` for `geodata-mode`.
 const GEOX_INERT: &[&str] = &["geoip"];
@@ -149,7 +155,6 @@ pub const TOP_T0: &[&str] = &[
     "keep-alive-interval",
     "disable-keep-alive",
     "global-ua",
-    "etag-support",
     "proxies",
     "proxy-groups",
     "proxy-providers",
@@ -177,8 +182,6 @@ pub const TOP_T1: &[&str] = &[
     "external-controller",
     "secret",
     "external-controller-cors",
-    "external-ui",
-    "external-ui-name",
     "bind-address",
     "lan-allowed-ips",
     "lan-disallowed-ips",
@@ -202,7 +205,9 @@ pub const TOP_T2: &[&str] = &[
     "external-controller-unix",
     "external-controller-tls",
     "external-controller-routing-mark",
+    "external-ui",
     "external-ui-url",
+    "external-ui-name",
     "external-doh-server",
     "global-client-fingerprint",
     "lgbm-auto-update",
@@ -375,7 +380,6 @@ pub fn general_defaults() -> Map {
         "tcp-concurrent": false,
         "find-process-mode": "strict",
         "global-ua": DEFAULT_GLOBAL_UA,
-        "etag-support": true,
         "keep-alive-idle": 0,
         "keep-alive-interval": 0,
         "disable-keep-alive": false,

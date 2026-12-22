@@ -1,4 +1,3 @@
-mod ceilings;
 mod icmp;
 mod rate;
 mod recovery;
@@ -159,8 +158,6 @@ struct Probe {
     end: Seq,
     retrans: bool,
 }
-
-pub use ceilings::TcpBufferCeilings;
 
 #[derive(Clone, Copy, Debug)]
 pub struct TcpConfig {

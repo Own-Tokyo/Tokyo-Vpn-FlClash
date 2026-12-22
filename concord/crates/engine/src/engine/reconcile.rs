@@ -10,7 +10,6 @@ use concord_tls::{TlsConnector, TlsOptions, TrustStore};
 
 use super::Engine;
 use crate::LifeTicket;
-use crate::TunOwner;
 use crate::apply::{Applied, listen_spec};
 use crate::dns_server::DnsServer;
 use crate::error::Failure;
@@ -90,29 +89,15 @@ impl Engine {
         }
     }
 
-    /// What the listeners take of `applied`, with the host's loopback credential.
-    fn listen_spec_of(&self, applied: &Applied) -> ListenSpec {
-        ListenSpec {
-            host_credential: lock(&self.host_credential).clone(),
-            ..listen_spec(&applied.general)
-        }
-    }
-
     /// `updateListeners`: nothing happens until the host has asked the core to run.
     pub(super) async fn reconcile_listeners(&self, applied: &Applied) {
-        self.hand_over_listeners(applied).await;
-        if self.running.load(Ordering::SeqCst) && self.shared.host.tun == TunOwner::Core {
-            self.reconcile_tun(applied).await;
-        }
-    }
-
-    /// Moves the proxy listeners to what `applied` asks for, once the host has asked the core to
-    /// run: the ports it drops stop admitting before what it admits is in force on the rest.
-    pub(super) async fn hand_over_listeners(&self, applied: &Applied) {
         if !self.running.load(Ordering::SeqCst) {
             return;
         }
-        let spec = self.listen_spec_of(applied);
+        let spec = ListenSpec {
+            host_credential: lock(&self.host_credential).clone(),
+            ..listen_spec(&applied.general)
+        };
         let handler = Arc::new(self.shared.tunnel.clone());
         let errors = self
             .listeners
@@ -140,6 +125,9 @@ impl Engine {
                 .chain(applied.inbounds.unbuilt.iter().cloned())
                 .collect(),
         );
+        if !self.shared.android {
+            self.reconcile_tun(applied).await;
+        }
     }
 
     pub(super) async fn plan_mesh_for_setup(
@@ -209,6 +197,17 @@ impl Engine {
         self.lifecycle_changed();
     }
 
+    /// Refused, with a warning, when the engine is not in a lifetime that admits it.
+    pub async fn stop_listeners(self: &Arc<Self>) {
+        let stopped = match self.life_ticket() {
+            Ok(ticket) => self.stop_listeners_with(ticket).await,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = stopped {
+            tracing::warn!("stop listeners: {err}");
+        }
+    }
+
     pub async fn stop_listeners_with(self: &Arc<Self>, ticket: LifeTicket) -> Result<(), Failure> {
         let state = self.admitted(ticket).await?;
         let engine = Arc::clone(self);
@@ -227,7 +226,7 @@ impl Engine {
         self.set_running(false);
         self.listeners.stop_all(&self.own).await;
         self.faults.set_listeners(Vec::new());
-        if self.shared.host.tun == TunOwner::Core {
+        if !self.shared.android {
             self.tun.lock().await.close().await;
             self.faults.set_tun(None);
         }
@@ -243,10 +242,9 @@ impl Engine {
             return;
         }
         let mut write_to_system = ntp.write_to_system;
-        if write_to_system && !self.shared.host.can_set_clock {
+        if write_to_system && self.shared.android {
             tracing::warn!(
-                "ntp write-to-system ignored: {} does not let apps set the system time",
-                self.shared.host.platform.name()
+                "ntp write-to-system ignored: Android does not let apps set the system time"
             );
             write_to_system = false;
         }

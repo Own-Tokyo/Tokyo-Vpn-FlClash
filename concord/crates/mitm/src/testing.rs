@@ -287,17 +287,29 @@ pub(crate) fn flow(host: &str, port: u16) -> InterceptFlow {
 }
 
 pub(crate) fn flow_of(kind: InboundKind, dst: Address) -> InterceptFlow {
-    let meta = FlowMeta {
-        dscp: 0,
-        network: Network::Tcp,
-        inbound: InboundInfo::new(kind),
-        src: SocketAddr::new(
-            IpAddr::V4(Ipv4Addr::LOCALHOST),
-            SOURCE_PORT.fetch_add(1, Ordering::SeqCst),
-        ),
-        dst,
+    let (host, dst_ip) = match &dst {
+        Address::Socket(addr) => (None, Some(addr.ip())),
+        Address::Domain(name, _) => (Some(name.clone()), None),
     };
-    InterceptFlow::to_dst(meta, ConnTiming::start())
+    let port = dst.port();
+    InterceptFlow {
+        meta: FlowMeta {
+            dscp: 0,
+            network: Network::Tcp,
+            inbound: InboundInfo::new(kind),
+            src: SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                SOURCE_PORT.fetch_add(1, Ordering::SeqCst),
+            ),
+            dst,
+        },
+        host,
+        sniffed: false,
+        dst_ip,
+        port,
+        timing: ConnTiming::start(),
+        dns_queries: Vec::new(),
+    }
 }
 
 /// Keeps the scripts' notifications a rig's engine publishes.
@@ -327,13 +339,7 @@ pub(crate) fn target_from_def(
     trust: Arc<TrustStore>,
 ) -> crate::PrepareTarget {
     let limits = crate::resolve_limits(def.limits).unwrap();
-    crate::PrepareTarget::from_def(
-        def,
-        limits,
-        trust,
-        std::collections::HashMap::new(),
-        Default::default(),
-    )
+    crate::PrepareTarget::from_def(def, limits, trust, std::collections::HashMap::new())
 }
 
 /// A section that decrypts `example.test`, with the keys of `extra` added.
@@ -377,7 +383,6 @@ impl Rig {
                     limits,
                     self.mitm.current_trust(),
                     std::collections::HashMap::new(),
-                    Default::default(),
                 ),
                 &tasks,
             )
@@ -409,7 +414,6 @@ impl Rig {
                     limits,
                     self.mitm.current_trust(),
                     std::collections::HashMap::new(),
-                    Default::default(),
                 ),
                 &tasks,
             )

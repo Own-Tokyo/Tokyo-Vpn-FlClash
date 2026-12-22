@@ -5,7 +5,7 @@ const STUBS: [IpAddr; 2] = [
     IpAddr::V4(Ipv4Addr::new(127, 0, 0, 54)),
 ];
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 pub fn system_upstreams(tun: &[IpAddr]) -> Option<Vec<SocketAddr>> {
     let uplinks = || super::read_servers("/run/systemd/resolve/resolv.conf");
     servers(super::system_dns(), uplinks, tun)

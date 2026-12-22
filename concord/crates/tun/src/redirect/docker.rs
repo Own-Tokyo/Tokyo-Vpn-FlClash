@@ -100,7 +100,7 @@ pub(crate) fn accept(netfilter: &Netfilter, device: &str, families: &[Family]) {
     }
 }
 
-/// Removes the accepts of `device`, or of every device.
+/// Removes the accepts of `device`; of every device only for the holder of the namespace's lease.
 pub(crate) fn remove(netfilter: &Netfilter, device: Option<&str>) -> io::Result<()> {
     for family in [Family::V4, Family::V6] {
         if !netfilter.has_docker_chain(family)? {

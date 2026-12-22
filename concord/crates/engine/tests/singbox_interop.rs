@@ -248,12 +248,9 @@ async fn start_concord(
     }
     config.push_str("rules:\n  - MATCH,DIRECT\n");
     std::fs::write(home.join("config.yaml"), config).unwrap();
-    let engine = Engine::new(EngineConfig {
+    let engine = Engine::without_loopback_guard(EngineConfig {
         sink: Arc::new(Quiet),
-        host: concord_engine::HostProfile {
-            loopback_guard: false,
-            ..concord_engine::HostProfile::native()
-        },
+        android: false,
         platform: Arc::new(NativePlatform::new()),
     });
     engine.init_async(home.to_str().unwrap(), 0).await.unwrap();

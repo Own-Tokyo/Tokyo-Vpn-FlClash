@@ -1,27 +1,26 @@
 use std::net::SocketAddr;
-use std::sync::Arc;
 
 use concord_common::quota::OwnedQuotaGuard;
-use concord_common::{BoxStream, InboundKind, PeekedStream};
+use concord_common::{InboundKind, PeekedStream};
 use tokio::io::BufReader;
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout, timeout_at};
 
-use crate::ctx::{Client, HANDSHAKE_TIMEOUT, ListenCtx, Live, Peer, Slot};
+use crate::ctx::{Client, HANDSHAKE_TIMEOUT, ListenCtx, Live, Peer};
 use crate::socks_udp::DedicatedRelay;
 use crate::socks4;
-use crate::socks5::{self, Answering, Command};
-use crate::spec::Asks;
+use crate::socks5::{self, Command};
+use crate::spec::CredentialPolicy;
 
 pub(crate) async fn handle_socks4(
     ctx: &ListenCtx,
     mut stream: TcpStream,
     peer: Peer,
-    creds: impl Asks,
+    creds: CredentialPolicy<'_>,
 ) {
     let Ok(Ok(request)) = timeout(
         HANDSHAKE_TIMEOUT,
-        socks4::server_handshake(&mut stream, creds),
+        socks4::server_handshake(&mut stream, creds.mode()),
     )
     .await
     else {
@@ -35,14 +34,12 @@ pub(crate) async fn handle_socks4(
     ctx.hand_off(meta, Box::new(stream));
 }
 
-/// `live` is what `port` served when the client was accepted: a CONNECT goes where it sends
-/// it, while an association is opened only if the port still admits.
 pub(crate) async fn handle_socks5(
-    (port, live): (&Arc<Slot>, &Live),
+    live: &Live,
     stream: TcpStream,
     peer: Peer,
     bind_local: SocketAddr,
-    creds: impl Asks,
+    creds: CredentialPolicy<'_>,
     permit: OwnedQuotaGuard,
 ) {
     let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
@@ -58,6 +55,12 @@ pub(crate) async fn handle_socks5(
     let mut stream = buffered.into_inner();
     match request.command {
         Command::Connect(target) => {
+            if !matches!(
+                timeout_at(deadline, socks5::reply_success(&mut stream, peer.local)).await,
+                Ok(Ok(()))
+            ) {
+                return;
+            }
             drop(permit);
             let meta = live.tcp.tcp_meta(
                 InboundKind::Socks5,
@@ -65,16 +68,15 @@ pub(crate) async fn handle_socks5(
                 target,
                 request.auth.into_client(),
             );
-            let (stream, refusal) = Answering::new(stream, peer.local);
-            let stream: BoxStream = if ahead.is_empty() {
-                Box::new(stream)
+            if ahead.is_empty() {
+                live.tcp.hand_off(meta, Box::new(stream));
             } else {
-                Box::new(PeekedStream::new(ahead, stream))
-            };
-            live.tcp.hand_off_answering(meta, stream, Box::new(refusal));
+                live.tcp
+                    .hand_off(meta, Box::new(PeekedStream::new(ahead, stream)));
+            }
         }
         Command::UdpAssociate(declared) => {
-            let relay = match DedicatedRelay::open(port, &peer, bind_local, &declared, request.auth)
+            let relay = match DedicatedRelay::open(live, &peer, bind_local, &declared, request.auth)
             {
                 Ok(relay) => relay,
                 Err(err) => {

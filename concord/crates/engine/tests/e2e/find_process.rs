@@ -27,7 +27,7 @@ impl Owners {
 
 #[async_trait]
 impl Platform for Owners {
-    fn protect(&self, socket: RawSocket) -> concord_platform::Protection {
+    fn protect(&self, socket: RawSocket) -> bool {
         self.native.protect(socket)
     }
 
@@ -74,11 +74,10 @@ impl Platform for Owners {
 }
 
 async fn switch_to(rig: &Rig, mode: &str) {
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         find_process_mode: concord_common::FindProcessMode::parse(mode),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
 }
 

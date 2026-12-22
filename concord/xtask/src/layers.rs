@@ -207,35 +207,12 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
     (
         "concord-ffi",
         Opt::Inherit,
-        &[
-            "concord-api",
-            "concord-common",
-            "concord-inbound",
-            "concord-ipc",
-            "concord-rpc",
-        ],
-    ),
-    (
-        "concord-embed",
-        Opt::Inherit,
-        &[
-            "concord-api",
-            "concord-controller",
-            "concord-engine",
-            "concord-ffi",
-            "concord-platform",
-            "concord-rpc",
-        ],
+        &["concord-api", "concord-common", "concord-rpc"],
     ),
     ("concord-test-support", Opt::Inherit, &[]),
 ];
 
-const BINS: &[&str] = &[
-    "concord-desktop",
-    "concord-android",
-    "concord-ios",
-    "concord-ohos",
-];
+const BINS: &[&str] = &["concord-desktop", "concord-android"];
 
 /// Third-party packages a crate must not reach through its normal dependencies,
 /// resolved for that crate alone so features other crates turn on do not hide it.

@@ -11,9 +11,7 @@ use std::time::Duration;
 
 use concord_common::sync::lock;
 use concord_common::{CoreEvent, CoreOptions, EventSink, ResourcePhase, ResourceUpdate};
-use concord_engine::{
-    Engine, EngineConfig, Failure, GeneralPatch, ProxyView, SetupRequest, UpdateRequest,
-};
+use concord_engine::{Engine, EngineConfig, Failure, ProxyView, SetupRequest, UpdateRequest};
 use concord_platform::{NativePlatform, Platform};
 use concord_test_support::{eventually, notified_until, port_to_bind_later, tcp_echo, udp_echo};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -60,9 +58,6 @@ mod provider_warnings;
 
 #[path = "e2e/dns_upstream.rs"]
 mod dns_upstream;
-
-#[path = "e2e/refuse_all.rs"]
-mod refuse_all;
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -234,8 +229,7 @@ async fn read_socks_target(stream: &mut TcpStream) -> Option<String> {
     Some(format!("{host}:{}", u16::from_be_bytes(port)))
 }
 
-/// A client that has sent its SOCKS5 CONNECT, which hears back once the dial is done.
-async fn socks_request(port: u16, target: SocketAddr) -> std::io::Result<TcpStream> {
+async fn socks_connect(port: u16, target: SocketAddr) -> std::io::Result<TcpStream> {
     let SocketAddr::V4(target) = target else {
         panic!("tests use IPv4 targets");
     };
@@ -247,11 +241,6 @@ async fn socks_request(port: u16, target: SocketAddr) -> std::io::Result<TcpStre
     request.extend_from_slice(&target.ip().octets());
     request.extend_from_slice(&target.port().to_be_bytes());
     stream.write_all(&request).await?;
-    Ok(stream)
-}
-
-async fn socks_connect(port: u16, target: SocketAddr) -> std::io::Result<TcpStream> {
-    let mut stream = socks_request(port, target).await?;
     let mut reply = [0u8; 10];
     stream.read_exact(&mut reply).await?;
     if reply[1] != 0 {
@@ -260,7 +249,8 @@ async fn socks_connect(port: u16, target: SocketAddr) -> std::io::Result<TcpStre
     Ok(stream)
 }
 
-/// A refusal is a failure reply, or a success reply and then a close, as a `REJECT` node gives.
+/// The SOCKS reply goes out before routing, as in mihomo, so a refusal is the
+/// stream closing without an answer.
 async fn refused(port: u16, target: SocketAddr) -> bool {
     let Ok(mut stream) = socks_connect(port, target).await else {
         return true;
@@ -378,7 +368,7 @@ impl Rig {
         let events = Arc::new(Events::default());
         let engine = build(EngineConfig {
             sink: events.clone(),
-            host: concord_engine::HostProfile::native(),
+            android: false,
             platform,
         });
         let init = engine.init_async(home.path().to_str().unwrap(), 0);
@@ -475,18 +465,18 @@ async fn a_flow_still_dialing_when_every_connection_closes_is_closed_as_well() {
     rig.apply(&config).await.unwrap();
     rig.engine.start_listeners().await;
 
-    let mut stream = socks_request(rig.mixed, echo).await.unwrap();
+    let mut stream = socks_connect(rig.mixed, echo).await.unwrap();
     timeout(PATIENCE, dialing)
         .await
         .expect("the flow never dialed")
         .unwrap();
     rig.engine.close_all_connections();
     release.send(()).unwrap();
-    let mut rest = Vec::new();
-    let read = timeout(PATIENCE, stream.read_to_end(&mut rest)).await;
+    let mut rest = [0u8; 1];
+    let read = timeout(PATIENCE, stream.read(&mut rest)).await;
     assert!(
         matches!(read, Ok(Ok(0) | Err(_))),
-        "the flow that was dialing stayed open or was answered: {rest:?}"
+        "the flow that was dialing stayed open"
     );
     assert_eq!(rig.engine.connection_count(), 0);
     rig.engine.shutdown().await;
@@ -587,7 +577,7 @@ async fn the_selected_map_is_honoured_when_a_config_applies() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_rejected_config_falls_back_to_the_built_in_default_and_says_so() {
+async fn a_rejected_config_falls_back_to_direct_and_says_so() {
     let echo = tcp_echo().await;
     let rig = Rig::new();
     assert!(rig.engine.general().await.is_none());
@@ -617,7 +607,7 @@ async fn a_node_that_cannot_be_built_is_set_aside_and_the_config_runs() {
     let config = format!(
         "proxies:\n  \
          - {{name: pin, type: vless, server: 127.0.0.1, port: 1, uuid: {uuid}, tls: true, fingerprint: chrome}}\n  \
-         - {{name: ws-reality, type: vless, server: 127.0.0.1, port: 1, uuid: {uuid}, tls: false, network: ws, \
+         - {{name: ws-reality, type: vless, server: 127.0.0.1, port: 1, uuid: {uuid}, tls: true, network: ws, \
          client-fingerprint: chrome, reality-opts: {{public-key: {key}}}}}\n\
          proxy-providers:\n  \
          inline:\n    type: inline\n    payload:\n      \
@@ -1201,11 +1191,10 @@ async fn a_live_update_changes_the_mode_and_the_route_stamp() {
     assert!(refused(rig.mixed, echo).await);
 
     let before = rig.engine.watch_route(true).stamp;
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         mode: Some(concord_common::TunnelMode::Direct),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
     let after = rig.engine.watch_route(true).stamp;
     assert_eq!(after.epoch, before.epoch);
@@ -1214,11 +1203,10 @@ async fn a_live_update_changes_the_mode_and_the_route_stamp() {
     let mut stream = socks_connect(rig.mixed, echo).await.unwrap();
     round_trip(&mut stream).await;
 
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         ipv6: Some(false),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
     let moved = rig.engine.watch_route(false).stamp;
     assert_eq!(
@@ -1251,30 +1239,27 @@ async fn the_lan_keys_bind_and_filter_the_listeners() {
     let mut stream = socks_connect(rig.mixed, echo).await.unwrap();
     round_trip(&mut stream).await;
 
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         lan_disallowed_ips: Some(vec!["127.0.0.1/32".parse().unwrap()]),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
     assert!(refused(rig.mixed, echo).await, "the deny list wins");
 
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         allow_lan: Some(false),
         bind_address: Some("192.0.2.1".to_string()),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
     assert!(
         refused(rig.mixed, echo).await,
         "the lists hold without the LAN"
     );
-    let request = GeneralPatch {
+    let request = UpdateRequest {
         lan_disallowed_ips: Some(Vec::new()),
-        ..GeneralPatch::default()
-    }
-    .into();
+        ..UpdateRequest::default()
+    };
     rig.engine.update(request).await.unwrap();
     let mut stream = socks_connect(rig.mixed, echo).await.unwrap();
     round_trip(&mut stream).await;
@@ -1511,7 +1496,7 @@ async fn direct_refuses_a_loop_back_into_the_core() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_fake_ip_flow_is_routed_by_the_name_behind_it() {
     let echo = tcp_echo().await;
-    let (upstream, seen) = upstream_socks_to(Some(echo.port())).await;
+    let (upstream, seen) = upstream_socks().await;
     let port = port_to_bind_later();
     let rig = Rig::new();
     let config = format!(
@@ -1537,13 +1522,7 @@ async fn a_fake_ip_flow_is_routed_by_the_name_behind_it() {
 
     let target = SocketAddr::from((fake, echo.port()));
     let mut stream = socks_connect(rig.mixed, target).await.unwrap();
-    stream.write_all(b"x").await.unwrap();
-    let mut reply = [0; 1];
-    timeout(PATIENCE, stream.read_exact(&mut reply))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(&reply, b"x");
+    let _ = stream.write_all(b"x").await;
     assert!(
         eventually(|| !lock(&seen).is_empty()).await,
         "the flow never reached the node"

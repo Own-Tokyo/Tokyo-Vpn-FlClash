@@ -90,7 +90,7 @@ impl Core {
         let bus = EventBus::new();
         let engine = Engine::new(EngineConfig {
             sink: bus.clone(),
-            host: concord_engine::HostProfile::native(),
+            android: false,
             platform: Arc::new(NativePlatform::new()),
         });
         let control = Control::new(engine.clone(), bus, ControlOptions::default());
@@ -104,9 +104,7 @@ impl Core {
         let mut host = Host::open(&server).await;
         host.done("core.init", json!({"home": home.path().to_str().unwrap()}))
             .await;
-        let profile = home.path().join("config.yaml");
-        let source = json!({"whole": {"path": profile.to_str().unwrap()}});
-        host.done("config.apply", json!({"source": source})).await;
+        host.done("config.apply", json!({})).await;
         host.done("engine.start", json!({})).await;
         let core = Core {
             server,

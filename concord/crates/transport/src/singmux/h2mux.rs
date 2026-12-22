@@ -24,14 +24,11 @@ const PREFACE: Duration = Duration::from_secs(10);
 const MAX_FRAME_SIZE: u32 = super::SING_BUFFER;
 const CONN_WINDOW: u32 = 65_535 + (1 << 30);
 
-pub(super) fn client_builder_within(
-    limit: Option<concord_common::H2WindowLimit>,
-) -> h2::client::Builder {
-    let (stream, connection) = crate::h2io::windows_within(STREAM_WINDOW, CONN_WINDOW, limit);
+pub(super) fn client_builder() -> h2::client::Builder {
     let mut builder = h2::client::Builder::new();
     builder
-        .initial_window_size(stream)
-        .initial_connection_window_size(connection)
+        .initial_window_size(STREAM_WINDOW)
+        .initial_connection_window_size(CONN_WINDOW)
         .initial_max_send_streams(INITIAL_MAX_SEND_STREAMS)
         .max_frame_size(MAX_FRAME_SIZE)
         .enable_push(false);
@@ -72,10 +69,9 @@ impl H2MuxSession {
         tasks: &Tasks,
         open_timeout: Duration,
         streams: Arc<AtomicUsize>,
-        windows: Option<concord_common::H2WindowLimit>,
     ) -> io::Result<Self> {
-        let builder = client_builder_within(windows);
-        let (sender, activity) = spawn_handshake(&builder, io, tasks, Some(IDLE_TIMEOUT)).await?;
+        let (sender, activity) =
+            spawn_handshake(&client_builder(), io, tasks, Some(IDLE_TIMEOUT)).await?;
         Ok(H2MuxSession {
             sender: Mutex::new(SafeSender::new(sender)),
             activity,
@@ -343,7 +339,6 @@ mod tests {
             &tasks,
             Duration::from_secs(5),
             Arc::default(),
-            None,
         )
         .await
         .unwrap()

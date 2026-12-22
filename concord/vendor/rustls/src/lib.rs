@@ -647,9 +647,6 @@ pub mod server {
     };
     #[cfg(feature = "std")]
     pub use server_conn::{AcceptedAlert, Acceptor, ReadEarlyData, ServerConnection};
-    // Concord: see `EchRetryConfigs`.
-    #[cfg(feature = "concord-test-ech-retry")]
-    pub use server_conn::EchRetryConfigs;
 
     pub use crate::enums::CertificateType;
     pub use crate::verify::NoClientAuth;

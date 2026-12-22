@@ -39,13 +39,13 @@ pub async fn run_quiet(program: &str, args: &[&str]) -> io::Result<ExitStatus> {
     }
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 pub fn runs_as_root() -> bool {
     // SAFETY: geteuid takes no arguments and cannot fail.
     unsafe { libc::geteuid() == 0 }
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FirewallTable {
     Nat,
@@ -54,7 +54,7 @@ pub enum FirewallTable {
 
 /// The host firewall operations Concord runs a program for. They are all that a setuid root
 /// process runs as root, so no caller chooses the program or its arguments.
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Firewall<'a> {
     /// `iptables -S` of one table.
@@ -65,7 +65,7 @@ pub enum Firewall<'a> {
     ReloadFw4,
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 impl Firewall<'_> {
     fn invocation(&self) -> (&'static str, &'static [&'static str], &[u8]) {
         match *self {
@@ -115,14 +115,14 @@ impl Firewall<'_> {
     }
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 fn system_program(name: &str) -> Option<std::path::PathBuf> {
     std::env::split_paths(SYSTEM_PATH)
         .map(|dir| dir.join(name))
         .find(|path| path.is_file())
 }
 
-#[cfg(linux_host)]
+#[cfg(target_os = "linux")]
 async fn run_piped(
     program: &std::path::Path,
     args: &[&str],
@@ -336,10 +336,10 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     use std::path::Path;
 
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn only_the_firewall_programs_are_run_and_with_fixed_arguments() {
         let input = "*nat\nCOMMIT\n";
@@ -367,7 +367,7 @@ mod tests {
         assert_eq!(ran(Firewall::ReloadFw4), "fw4 reload");
     }
 
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_piped_child_reads_the_input_and_its_output_comes_back() {
         let script = "cat; echo refused >&2; exit 4";
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(output.stderr, b"refused\n");
     }
 
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_piped_child_that_reads_nothing_still_reports_its_status() {
         let input = vec![b'x'; 1 << 20];
@@ -386,7 +386,7 @@ mod tests {
         assert_eq!(output.status.code(), Some(5));
     }
 
-    #[cfg(linux_host)]
+    #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "needs root, and changes the uid of its whole process"]
     fn a_piped_child_of_a_setuid_root_process_is_wholly_root() {

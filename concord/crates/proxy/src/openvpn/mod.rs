@@ -210,13 +210,9 @@ pub(crate) fn build(
     opts: &OpenVpnOpts,
     ctx: &BuildCtx,
 ) -> Result<Arc<dyn Outbound>, BuildError> {
-    Ok(Arc::new(construct(def, opts, ctx)?))
-}
-
-fn construct(def: &ProxyDef, opts: &OpenVpnOpts, ctx: &BuildCtx) -> Result<OpenVpn, BuildError> {
-    let config = Config::new(opts, ctx.tcp_buffers)?;
+    let config = Config::new(opts)?;
     let egress = Egress::new(&def.name, &def.common);
-    Ok(OpenVpn {
+    Ok(Arc::new(OpenVpn {
         shared: Arc::new(Shared {
             info: egress.info(OutboundKind::OpenVpn, &opts.server, opts.port, true),
             egress,
@@ -224,5 +220,5 @@ fn construct(def: &ProxyDef, opts: &OpenVpnOpts, ctx: &BuildCtx) -> Result<OpenV
             slot: SessionSlot::default(),
             tasks: ctx.tasks.clone(),
         }),
-    })
+    }))
 }

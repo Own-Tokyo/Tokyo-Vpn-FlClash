@@ -104,7 +104,6 @@ pub(crate) fn wrap(
     inner: Arc<dyn Outbound>,
     opts: &SmuxOpts,
     tasks: &Tasks,
-    h2_windows: Option<concord_common::H2WindowLimit>,
 ) -> Result<Arc<dyn Outbound>, BuildError> {
     let brutal = opts
         .brutal
@@ -116,7 +115,7 @@ pub(crate) fn wrap(
         });
     let protocol =
         MuxProtocol::parse(&opts.protocol).map_err(|err| BuildError::invalid(err.to_string()))?;
-    let client = SingMuxClient::with_windows(
+    let client = SingMuxClient::new(
         SingMuxOptions {
             protocol,
             max_connections: opts.max_connections as usize,
@@ -128,7 +127,6 @@ pub(crate) fn wrap(
         },
         dial_through(inner.clone()),
         tasks.clone(),
-        h2_windows,
     );
     let mut info = inner.info().clone();
     info.udp = info.udp || !opts.only_tcp;
@@ -186,7 +184,7 @@ mod tests {
             closed: Reject::new("inner", OutboundKind::Reject),
             links: AtomicUsize::new(0),
         });
-        let muxed = wrap(inner.clone(), &SmuxOpts::default(), &tracked.tasks, None).unwrap();
+        let muxed = wrap(inner.clone(), &SmuxOpts::default(), &tracked.tasks).unwrap();
         muxed.link_changed();
         assert_eq!(inner.links.load(Ordering::SeqCst), 1);
     }
@@ -280,9 +278,9 @@ mod tests {
         let env = crate::testing::test_env();
         let cx = DialCx::new(&env, Initiator::Proxy, None);
         let (outer, inner) = (through("same"), through("same"));
-        let muxed_inner = wrap(inner, &SmuxOpts::default(), &tracked.tasks, None).unwrap();
+        let muxed_inner = wrap(inner, &SmuxOpts::default(), &tracked.tasks).unwrap();
         assert!(outer.next.set(muxed_inner).is_ok());
-        let muxed = wrap(outer, &SmuxOpts::default(), &tracked.tasks, None).unwrap();
+        let muxed = wrap(outer, &SmuxOpts::default(), &tracked.tasks).unwrap();
 
         let dst = Address::new("10.0.0.1", 80);
         let err = muxed.connect(&cx, &dst).await.err().unwrap();
@@ -301,8 +299,8 @@ mod tests {
                 ..SmuxOpts::default()
             };
             let (a, b) = (through("a"), through("b"));
-            let muxed_a = wrap(a.clone(), &opts, &tracked.tasks, None).unwrap();
-            let muxed_b = wrap(b.clone(), &opts, &tracked.tasks, None).unwrap();
+            let muxed_a = wrap(a.clone(), &opts, &tracked.tasks).unwrap();
+            let muxed_b = wrap(b.clone(), &opts, &tracked.tasks).unwrap();
             assert!(a.next.set(muxed_b.clone()).is_ok());
             assert!(b.next.set(muxed_a.clone()).is_ok());
 
@@ -333,7 +331,7 @@ mod tests {
             dials: dials.clone(),
             streams_accepted: streams_accepted.clone(),
         });
-        let muxed = wrap(inner, &SmuxOpts::default(), &tracked.tasks, None).unwrap();
+        let muxed = wrap(inner, &SmuxOpts::default(), &tracked.tasks).unwrap();
         let env = crate::testing::test_env();
         let dst = Address::new("10.0.0.1", 80);
 

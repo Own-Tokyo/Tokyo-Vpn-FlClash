@@ -28,13 +28,13 @@ pub async fn accept_loop(
     accept_loop_with(|| listener.accept(), cancel, on_accept).await;
 }
 
-pub async fn accept_loop_with<T, A, F, Fut>(
+async fn accept_loop_with<T, F, Fut>(
     mut accept: F,
     cancel: CancellationToken,
-    mut on_accept: impl FnMut(T, A),
+    mut on_accept: impl FnMut(T, SocketAddr),
 ) where
     F: FnMut() -> Fut,
-    Fut: Future<Output = io::Result<(T, A)>>,
+    Fut: Future<Output = io::Result<(T, SocketAddr)>>,
 {
     let mut delay = Duration::ZERO;
     loop {

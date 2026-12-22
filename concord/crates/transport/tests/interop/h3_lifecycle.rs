@@ -43,12 +43,11 @@ fn client(dial: QuicDialFn, mode: &str) -> Arc<XhttpClient> {
         max_connections: "1".into(),
         ..Default::default()
     });
-    XhttpClient::with_windows(
+    XhttpClient::new(
         opts,
         XhttpDial::Quic(dial),
         None,
         concord_common::Tasks::current(Default::default(), Default::default()),
-        None,
     )
     .unwrap()
 }

@@ -16,7 +16,7 @@ mod tls;
 #[cfg(test)]
 pub(crate) mod testdata;
 #[cfg(test)]
-pub(crate) mod testkit;
+mod testkit;
 
 pub use concord_dns::{DomainMatch, IpMatch};
 pub(crate) use dispatcher::QuicPlan;

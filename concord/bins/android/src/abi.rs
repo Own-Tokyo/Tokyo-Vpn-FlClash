@@ -1,10 +1,11 @@
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use concord_embed::{Log, Process, ThreadHook};
+use concord_api::LogBridge;
+use tracing_subscriber::layer::SubscriberExt;
 
-use crate::core::Core;
+use crate::core::{Core, ThreadHook};
 use crate::logcat;
 use crate::platform::PlatformHost;
 
@@ -97,7 +98,7 @@ impl Context {
     }
 }
 
-static CORE: Process<Core<CHost>> = Process::new();
+static CORE: OnceLock<Option<Core<CHost>>> = OnceLock::new();
 
 /// Starts the core, once per process; later calls only report whether it runs. `on_thread_start`,
 /// when set, runs with `context` on every runtime thread before that thread does any work, which is
@@ -115,14 +116,32 @@ pub unsafe extern "C" fn concord_start(
         // SAFETY: forwarded from this function's contract.
         Arc::new(move || unsafe { hook(context.get()) }) as ThreadHook
     });
-    let log = Log {
-        info: logcat::info,
-        error: logcat::error,
-    };
-    if CORE.start(log, || Core::new(hook)) {
-        0
-    } else {
-        -1
+    let started = catch_unwind(AssertUnwindSafe(|| {
+        CORE.get_or_init(move || start(hook)).is_some()
+    }));
+    if started.unwrap_or(false) { 0 } else { -1 }
+}
+
+fn start(hook: Option<ThreadHook>) -> Option<Core<CHost>> {
+    std::panic::set_hook(Box::new(|info| logcat::error(&format!("panic: {info}"))));
+    #[cfg(unix)]
+    concord_platform::ignore_sigpipe();
+    concord_platform::raise_fd_limit();
+    match Core::new(hook) {
+        Ok(core) => {
+            let bus = core.control().bus();
+            let bridge = LogBridge::new(bus.gate().clone(), bus.clone(), false);
+            let _ = tracing::subscriber::set_global_default(
+                tracing_subscriber::registry().with(bridge),
+            );
+            concord_ffi::set_notice(logcat::info);
+            concord_ffi::install(core.hub().clone());
+            Some(core)
+        }
+        Err(err) => {
+            logcat::error(&format!("runtime: {err}"));
+            None
+        }
     }
 }
 
@@ -146,11 +165,11 @@ pub unsafe extern "C" fn concord_set_platform_host(host: *const ConcordPlatformH
         }))
     });
     let set = catch_unwind(AssertUnwindSafe(move || match CORE.get() {
-        Some(core) => {
+        Some(Some(core)) => {
             core.set_platform_host(host);
             true
         }
-        None => false,
+        _ => false,
     }));
     if set.unwrap_or(false) { 0 } else { -1 }
 }

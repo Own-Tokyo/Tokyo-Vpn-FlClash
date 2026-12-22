@@ -165,7 +165,6 @@ fn transport(
     heartbeat: Duration,
     max_open: u32,
     frame: usize,
-    limit: Option<concord_common::QuicWindowLimit>,
 ) -> Arc<TransportConfig> {
     Transport {
         stream_window: or_default(opts.recv_window_conn, STREAM_WINDOW),
@@ -177,7 +176,6 @@ fn transport(
         streams: Some(u64::from(max_open + max_open.div_ceil(10))),
         mtu_discovery: !opts.disable_mtu_discovery,
         congestion: controller(&opts.congestion_controller, &opts.bbr_profile, opts.cwnd),
-        limit,
     }
     .build()
 }
@@ -209,8 +207,16 @@ pub(crate) fn build(
     }
     let (server_name, tls) = node_crypto(&tls_def, &opts.server, "h3", ctx)?;
 
-    let heartbeat = Duration::from_millis(or_default(opts.heartbeat_interval, 10_000));
-    let request_timeout = Duration::from_millis(or_default(opts.request_timeout, 8_000));
+    let heartbeat = Duration::from_millis(if opts.heartbeat_interval == 0 {
+        10_000
+    } else {
+        u64::from(opts.heartbeat_interval)
+    });
+    let request_timeout = Duration::from_millis(if opts.request_timeout == 0 {
+        8_000
+    } else {
+        u64::from(opts.request_timeout)
+    });
     let max_open = if opts.max_open_streams == 0 {
         MAX_OPEN_STREAMS
     } else {
@@ -265,13 +271,7 @@ pub(crate) fn build(
         server: Address::new(host, opts.port),
         server_name: (!opts.disable_sni).then_some(server_name),
         crypto: tls,
-        transport: LinkTransport::Fixed(transport(
-            opts,
-            heartbeat,
-            client_max_open,
-            frame,
-            ctx.quic_windows,
-        )),
+        transport: LinkTransport::Fixed(transport(opts, heartbeat, client_max_open, frame)),
         obfs: ObfsSpec::None,
         hop: None,
         tasks: ctx.tasks.clone(),
@@ -315,7 +315,6 @@ mod tests {
             Duration::from_secs(10),
             MAX_OPEN_STREAMS,
             MAX_FRAME,
-            None,
         );
         let debug = format!("{cfg:?}");
         let expected = format!("send_window: {},", 2 * STREAM_WINDOW);

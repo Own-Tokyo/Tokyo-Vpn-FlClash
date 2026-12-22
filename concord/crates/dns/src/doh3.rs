@@ -136,7 +136,7 @@ impl Client for Doh3Client {
     }
 
     fn address(&self) -> String {
-        format!("https://{}{}", self.target.host_port(), self.target.path())
+        self.target.origin()
     }
 
     fn reset(&self) {

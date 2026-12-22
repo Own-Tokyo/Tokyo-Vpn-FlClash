@@ -122,13 +122,12 @@ impl Rig {
             recv,
             driver,
             ..
-        } = Stack::start_within(
+        } = Stack::start(
             &StackConfig {
                 addrs: vec![NODE_V4, NODE_V6],
                 mtu: 1280,
                 gso: false,
             },
-            None,
             &tasks,
         );
         let (tx, seen) = mpsc::unbounded_channel();
@@ -465,13 +464,12 @@ async fn a_dropped_write_back_withdraws_its_waiter() {
         fn wake(self: Arc<Self>) {}
     }
 
-    let wired = Stack::start_within(
+    let wired = Stack::start(
         &StackConfig {
             addrs: vec!["10.9.0.1".parse().unwrap()],
             mtu: 1400,
             gso: false,
         },
-        None,
         &crate::testing::test_tasks(),
     );
     let reply = super::Reply {

@@ -124,11 +124,11 @@ fn dns_answer(done: &Value) -> Result<DnsScriptAnswer, ScriptError> {
             _ => None,
         }
     };
-    let unreadable = |item: &str| ScriptError(format!("{item:?} is not an address"));
+    let unreadable = || ScriptError("an answer that is not an address".to_string());
     if let Some(items) = list("address", "addresses") {
         let ips = items
             .iter()
-            .map(|item| item.parse::<IpAddr>().map_err(|_| unreadable(item)))
+            .map(|item| item.parse::<IpAddr>().map_err(|_| unreadable()))
             .collect::<Result<Vec<_>, _>>()?;
         let ttl = done
             .get("ttl")
@@ -149,7 +149,7 @@ fn dns_answer(done: &Value) -> Result<DnsScriptAnswer, ScriptError> {
                         item.parse::<IpAddr>()
                             .map(|ip| SocketAddr::new(ip, DNS_PORT))
                     })
-                    .map_err(|_| unreadable(item))
+                    .map_err(|_| unreadable())
             })
             .collect::<Result<Vec<_>, _>>()?;
         if !servers.is_empty() {

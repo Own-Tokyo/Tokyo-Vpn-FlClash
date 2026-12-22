@@ -19,7 +19,7 @@ use super::request::Built;
 use super::{BoxRead, BoxWrite};
 use crate::DialFn;
 use crate::h2io::{
-    ClientSlot, H2Reader, H2Writer, Incoming, StreamGuard, client_builder_within, h2_io_error,
+    ClientSlot, H2Reader, H2Writer, Incoming, StreamGuard, client_builder, h2_io_error,
 };
 use crate::http1::invalid;
 
@@ -33,7 +33,6 @@ pub(crate) struct H2Transport {
     dial: DialFn,
     tasks: Tasks,
     keep_alive: Option<Duration>,
-    windows: Option<concord_common::H2WindowLimit>,
     slot: ClientSlot,
 }
 
@@ -42,7 +41,7 @@ impl H2Transport {
         self.slot
             .ready_sender_for(
                 &self.dial,
-                &client_builder_within(self.windows),
+                &client_builder(),
                 &self.tasks,
                 self.keep_alive,
                 scope,
@@ -128,15 +127,8 @@ impl Transport {
     pub fn h3(dial: QuicDialFn, tasks: Tasks) -> Arc<Self> {
         Arc::new(Self::H3(H3Transport::new(dial, tasks)))
     }
-
     /// `period` is `h-keep-alive-period`: 0 keeps Chrome's 45 s, negative turns pings off.
-    pub fn within(
-        http1: bool,
-        dial: DialFn,
-        period: i64,
-        tasks: Tasks,
-        windows: Option<concord_common::H2WindowLimit>,
-    ) -> Arc<Transport> {
+    pub fn new(http1: bool, dial: DialFn, period: i64, tasks: Tasks) -> Arc<Transport> {
         if http1 {
             return Arc::new(Transport::H1(H1Transport::new(dial)));
         }
@@ -149,7 +141,6 @@ impl Transport {
             dial,
             tasks,
             keep_alive,
-            windows,
             slot: ClientSlot::new(),
         }))
     }
@@ -439,12 +430,11 @@ mod tests {
         let dial: DialFn = Arc::new(|| Box::pin(async { Err(io::Error::other("unused")) }));
         let maker: Maker = Arc::new(move || {
             counter.fetch_add(1, Ordering::SeqCst);
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         (ReuseManager::new(&reuse, maker).unwrap(), made)
@@ -526,12 +516,11 @@ mod tests {
             })
         });
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         (ReuseManager::new(&reuse, maker).unwrap(), ends)
@@ -626,12 +615,11 @@ mod tests {
     async fn invalid_reuse_settings_are_rejected() {
         let dial: DialFn = Arc::new(|| Box::pin(async { Err(io::Error::other("unused")) }));
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         let bad = XhttpReuse {
@@ -684,12 +672,11 @@ mod tests {
             })
         };
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         let manager = ReuseManager::new(&XhttpReuse::default(), maker).unwrap();
@@ -771,12 +758,11 @@ mod tests {
             })
         };
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         let manager = ReuseManager::new(&XhttpReuse::default(), maker).unwrap();
@@ -894,12 +880,11 @@ mod tests {
             })
         };
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         let manager = ReuseManager::new(&XhttpReuse::default(), maker).unwrap();
@@ -1018,12 +1003,11 @@ mod tests {
             })
         };
         let maker: Maker = Arc::new(move || {
-            Transport::within(
+            Transport::new(
                 false,
                 dial.clone(),
                 0,
                 concord_common::Tasks::current(Default::default(), Default::default()),
-                None,
             )
         });
         let manager = ReuseManager::new(&XhttpReuse::default(), maker).unwrap();

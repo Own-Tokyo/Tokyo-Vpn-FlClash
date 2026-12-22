@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -213,11 +214,18 @@ pub(crate) fn canonical_dir_key(path: &Path) -> PathBuf {
 
 /// What makes two configurations the same node: every key, with the state directory as resolved
 /// rather than as written, and the extra root certificates.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NodeIdentity {
     pub(crate) config: TailscaleMesh,
     pub(crate) dir: PathBuf,
     pub(crate) root_cas: Vec<Vec<u8>>,
+}
+
+// The configuration carries the auth key.
+impl fmt::Debug for NodeIdentity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("NodeIdentity(..)")
+    }
 }
 
 impl NodeIdentity {

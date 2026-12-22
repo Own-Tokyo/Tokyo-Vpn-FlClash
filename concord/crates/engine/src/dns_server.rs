@@ -286,7 +286,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl concord_platform::Platform for TogglePressure {
-        fn protect(&self, socket: concord_common::RawSocket) -> concord_platform::Protection {
+        fn protect(&self, socket: concord_common::RawSocket) -> bool {
             self.native.protect(socket)
         }
 
@@ -322,7 +322,7 @@ mod tests {
         });
         let engine = crate::Engine::new(crate::EngineConfig {
             sink: Arc::new(NoEvents),
-            host: crate::HostProfile::native(),
+            android: false,
             platform,
         });
         engine
