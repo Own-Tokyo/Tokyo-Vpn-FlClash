@@ -19,6 +19,7 @@ import 'status_settings.dart';
 import 'style.dart';
 import 'widget_registry.dart';
 import 'widgets/widgets.dart';
+import 'package:fl_clash/views/tokyo_promo.dart';
 
 const _maxColumnWidth = 440.0;
 const _gridColumns = 4;
@@ -92,7 +93,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final appLocalizations = context.appLocalizations;
     return Scaffold(
       backgroundColor: DashboardColors.of(context).page,
-      title: appLocalizations.dashboard,
+      title: appName,
       statusActions: [if (!editing) const LiveStatusButton()],
       confirmationAction: editing
           ? IconButtonData(
@@ -485,7 +486,15 @@ class _MobileDashboard extends ConsumerWidget {
               // A lazy list estimates the cards it has not laid out from the
               // ones it has; cards this uneven move the scroll end as it goes.
               sliver: SliverToBoxAdapter(
-                child: DashboardFlow(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!editing) ...[
+                      const TokyoPromoCard(),
+                      SizedBox(height: gap),
+                    ],
+                    DashboardFlow(
                   platform: platform,
                   widgets: [
                     for (final widget in saved)
@@ -503,6 +512,8 @@ class _MobileDashboard extends ConsumerWidget {
                     return editing ? card : _OnScreen(child: card);
                   },
                   onDone: onDone,
+                ),
+                  ],
                 ),
               ),
             );
